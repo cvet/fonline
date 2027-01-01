@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/embedding-project.html
 ---
 
 # Встраивание FOnline в игровой проект
-<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"d62a37d8fd35d7a0ebd9fbe2cd59ff18818a7045a4bb48f8bf444416feaa0c22"} -->
+<!-- docs-translation: {"document_id":"embedding-project","locale":"ru","source_path":"Docs/en/how-to/build/embedding-project.md","source_sha256":"31ff9f22c0a12c1167f46eded8aa15ef2823f212ac18d774994b8c94accc0a4d"} -->
 FOnline подключается как подмодуль с исходным кодом. Репозиторий движка
 поставляет переиспользуемую технологию, а репозиторий игры создает конкретный
 продукт. Раздел [Жизненный цикл проекта](../project/index.md) шаг за шагом
@@ -161,8 +161,8 @@ CI/пакетов должны оставаться в репозитории и
 Непакетированный клиент или сервер перед запуском заново собирает изменённые
 исходники. `Source/Frontend/ApplicationInit.cpp` ищет `FO_BakeResources` в
 работающем процессе, а если не находит, загружает `<FO_DEV_NAME>_BakerLib` из
-каталога исполняемого файла. Если библиотеки нет, приложение показывает
-`Warning! <FO_DEV_NAME>_BakerLib not found. Resources may be out of date` и
+каталога исполняемого файла. Если библиотеки нет, приложение пишет в лог предупреждение
+`<FO_DEV_NAME>_BakerLib not found, resources may be out of date` и
 запускается на уже собранных ресурсах, а если собранных ресурсов нет,
 останавливается с сообщением `Baker not found. Unable to bake resources`.
 `Baking.PrebakeOnStartup = False` намеренно пропускает этот шаг.

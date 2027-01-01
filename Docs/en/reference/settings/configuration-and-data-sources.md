@@ -20,7 +20,7 @@ Read this together with:
 
 - [Build Workflow](../../how-to/build/) for configure/build entry points.
 - [Baking Pipeline](../../explanation/content-pipeline/baking.md) for resource-pack production.
-- [Text and Localization](../../how-to/content/text-and-localization.md) for `Baking.BakeLanguages`, `Client.Language`, text-pack filename selection, and bake-time normalization.
+- [Text and Localization](../../how-to/content/text-and-localization.md) for `Common.Languages`, `Client.Language`, text-pack filename selection, and bake-time normalization.
 - [Font Formats And Text Layout](../../how-to/content/font-format.md) for font face raw-copy selection, the default font, client binding, and project-owned slot policy.
 - [Generated API and Metadata](../metadata/index.md) for generated settings and metadata inputs.
 - [Client Runtime](../../explanation/runtime/client.md), [Server Runtime](../../explanation/runtime/server.md), and [Tools](../tools/) for runtime/tool consumers.
@@ -109,8 +109,9 @@ also carries its full dotted name. Short names can repeat in different groups,
 so a bare name such as `ServerPort` does not resolve to `Network.ServerPort`.
 A name that is neither built-in nor a project `///@ Setting` becomes a string
 custom setting, readable through `GetCustomSetting`/`FindCustomSetting`; the
-config baker logs it as `Unknown setting <name> = <value>` without failing the
-bake and writes it only to the baked server profile.
+config baker logs it as `Unknown setting <name>`, without the value and without
+failing the bake, and writes it only to the full server profile. An undeclared
+`Packaging.*` or `Android.*` name reaches no profile.
 Managed `Settings.Group.Name` properties are get-only. Mutable live values belong
 to the owning API, such as `MapView::SetVisibleLayers`, `AudioManager::SetMusicVolume`
 or `Application::ScreenState`. The native `BakerTests::OverrideSetting` escape in
@@ -130,7 +131,8 @@ The secure network channel adds `ServerNetwork.ChannelSecretKey` (the required s
 - `SetupInternalConfig()` selects the embedded Engine/bootstrap profile;
 - `SetupResourceConfig()` selects the full resource profile;
 - `SetupDefaultSettings()` selects reference engine defaults;
-- `ApplyConfigFile()` overlays only the entries/sections present, including local preferences;
+- `ApplyConfigFile()` overlays only the entries/sections present in an authored config;
+- `ApplyLocalConfig()` overlays the [options saved by a player](#options-saved-by-a-player);
 - `ApplyCommandLine()`, `ApplySubConfigSection()`, `ApplyAutoSettings(runtime_name)`,
   `ApplyWritableRoot()`, `ApplyStartupOverrides()` and `ApplyGameSettings()` modify their respective subsets.
 
@@ -171,10 +173,11 @@ Ordinary config/CLI Apply operations retain
 overlay semantics. To refresh game values, build a separate fresh candidate and
 use `ApplyGameSettings()` rather than applying another resource profile in place.
 
-`ConfigBaker` resolves every root/sub-config independently and checks author
-completeness before filtering. Resource profiles retain every nonzero
-value declared for their side. Embedded profiles retain engine settings and
-explicitly selected bootstrap game settings. Typed numeric/enum zero, false, empty strings and
+`ConfigBaker` resolves every root/sub-config independently and checks the
+[words of choice settings](#values-from-a-list) and author completeness before
+filtering. Resource profiles retain every nonzero value declared for their side,
+see [Recipients of a group](#recipients-of-a-group). Embedded profiles retain
+engine settings and explicitly selected bootstrap game settings. Typed numeric/enum zero, false, empty strings and
 empty arrays are omitted. Strings `0`/`false`, nonempty arrays containing zero,
 small nonzero floats and unknown custom literals remain. Only known booleans are
 compacted to `1`; target-runtime directives remain literal. Profiles include the
@@ -190,16 +193,18 @@ a zero snapshot.
 `Baking.BootstrapGameSettings` selects the declared game values needed before
 resources are available; only those game values also enter the embedded profile.
 
-`GlobalSettings::Save()` still emits only settings present in `_appliedSettings`,
+`GlobalSettings::Save()` emits only settings present in `_appliedSettings`,
 which is populated from applied config keys plus the baking-mode
-**auto-settings** allow-list. Runtime-only settings (platform/build flags,
-monitor size, command-line/git/compatibility values, and the resolved
-`Common.UserWritablePath`) must remain in that allow-list. Settings consumed only
-by `BuildTools/package.py` are validated as ordinary settings. Built-in lookup
-accepts only dotted `Group.Name` spelling; an unqualified old name is a distinct
-custom setting and cannot mutate the built-in value. Script
-`SetRuntimeSetting` likewise rejects writes to built-ins as read-only while
-remaining available for project-owned custom settings.
+**auto-settings** allow-list in the `GlobalSettings` constructor. A config is
+complete without the settings of that list: `Common.UnpackagedSubConfig`,
+`Common.UserWritablePath`, `Common.Packaged`, `Network.CompatibilityVersion`,
+`Render.BackendDebug`, `Geometry.MapHexWidth`, `Geometry.MapHexHeight`,
+`Geometry.MapHexLineHeight`, `Geometry.MapCameraAngle` and `Agent.EmbeddedIndex`.
+Settings consumed only by `BuildTools/package.py` are validated as ordinary
+settings. Built-in lookup accepts only dotted `Group.Name` spelling; an
+unqualified name is a distinct custom setting and cannot mutate the built-in
+value. Script `SetRuntimeSetting` likewise rejects writes to built-ins as
+read-only while remaining available for project-owned custom settings.
 
 Managed numeric, boolean, and enum setting getters use the typed indexed ABI. A built-in entry reads its immutable `GlobalSettings` field; a project `///@ Setting` entry reads the custom map. A custom value is parsed once into the ABI entry's typed cell and reused while `GlobalSettings::GetCustomSettingsGeneration()` is unchanged. Every custom-map writer (`SetRuntimeSetting`, `SetCustomSetting`, `SetValue`, and `CopyFrom`) increments that generation. String and list settings keep their name-based helpers, and both paths verify the complete setting name after hash dispatch so a colliding custom hash cannot shadow a built-in.
 
@@ -209,7 +214,7 @@ Custom settings have two read shapes. Use `FindCustomSetting()` when missing key
 
 Do not document one embedding project's `.fomain` contents as universal engine behavior. Use project docs for concrete values; use this page for the engine mechanics that consume them.
 
-`Baking.BakeLanguages` is an ordered content contract, not an unordered locale
+`Common.Languages` is an ordered content contract, not an unordered locale
 allowlist: text baking uses the first value as the normalization base.
 `Client.Language` selects the initial client text pack. `Baking.ProtoTextPacks`
 maps each prototype type to its text pack as `Type:Pack`. Which raw entries are
@@ -224,27 +229,22 @@ The linked Web browser bootstrap defaults the CLI root to `/PersistentData` and
 hydrates IDBFS before `main`; explicit roots win. See
 [Web persistence](../../how-to/platforms/web-debugging.md#persistent-data).
 
-Any nonempty `Common.UserWritablePath` in a main config, sub-config, local-config
-cache, or packaged internal config throws `SettingsException` with
+Any nonempty `Common.UserWritablePath` in a main config, sub-config or packaged
+internal config throws `SettingsException` with
 `Writable root is resolved before settings`, including during baking. Remove
 that assignment and pass the desired root on the startup command line instead.
+A saved one in `LocalSettings.focfg` is skipped with a warning.
 An empty generated assignment is a no-op and preserves the resolved value;
 the ordinary CLI pass also leaves it unchanged. These checks precede setting
 substitution and append parsing.
 
-The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey dbstorage`) are logged as `Set <name> to ***`. `Server.DbStorage` remains masked even if a project replaces the token list. This is not general credential protection: raw process arguments and setting values remain available, and other logs, settings UI, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
+The ordinary command line is still applied to live settings exactly **once**, after config, sub-config and local config, so it has final precedence and `+`-append overrides (`-Setting +value`) do not accumulate twice. That pass logs each `Set <name> to <value>` override. Settings whose names contain a token from `Common.SecretSettingTokens` (case-insensitive substrings, default `secret token password apikey`) are logged as `Set <name> to ***`. `DataBase.Storage` is always masked. This is not general credential protection: raw process arguments and setting values remain available, and other logs, crash output, baked configs, and project code have independent exposure paths. Never pass credentials on the command line; use target-time provisioning and follow [Security and Secrets](../../how-to/release/security-and-secrets.md).
 
 The leading `+` selects append before `$FILE`, `$ENV`, `$TARGET_FILE` or `$TARGET_ENV` substitution; it is not part of the value being substituted. A plus supplied by the substituted value remains literal data. The early cache and resource directory resolution uses the same ordering as the settings pass.
 
 For a built-in setting, parsing and formatting the candidate precede committing the field and its recorded value. A rejected value therefore leaves that setting's previous field and recorded value consistent; this does not promise rollback of other settings already applied by the same configuration.
 
-The frontend records the cache directory selected for `LocalSettings.focfg` before applying that file: the file may itself change `Common.CachePath`. `GlobalSettings::GetLocalConfigCachePath()` exposes this load provenance separately from configuration values; it can be absent when the frontend has not selected a path. `CopyFrom` retains it, while `ApplyGameSettings` does not replace it. `Game.SetUserConfig` writes to that selected directory when available and reports a write failure to its caller; other cache entries keep their effective cache directory.
-
-A resource update may select another cache directory. While that directory has no local configuration, `ApplyAppSettingsOverrides` applies the preferences of the running client and `PreserveLocalConfig` copies them there. An existing destination is kept, including an empty file. After a game-only update the client saves its preferences to the new directory. The copy is not coordinated with other running clients: it can hold an older snapshot or replace a file that another client creates at the same moment.
-
-The frontend accepts a missing or empty local configuration. It reports a detected read failure, a non-directory cache path, or failure to create the configured writable cache instead of treating that condition as an empty configuration.
-
-`CommandLineArgs::IsOption()` recognizes a leading dash as an option only when the next character is a letter. Thus `--Render.Sleep -1` and other negative values remain values, not new option names. String settings preserve text as written, including Windows backslashes and quote characters; string-list settings split only at spaces and tabs. Numeric, boolean, and enum settings still parse their text. The `AnyData` escaped-string grammar belongs to properties, not settings (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
+`CommandLineArgs::IsOption()` recognizes a leading dash as an option only when the next character is a letter. Thus `--Mapper.StartHexX -1` and other negative values remain values, not new option names. String settings preserve text as written, including Windows backslashes and quote characters; string-list settings split only at spaces and tabs. Numeric and boolean settings still parse their text. The `AnyData` escaped-string grammar belongs to properties, not settings (`Source/Common/Settings.cpp`, `Source/Tests/Test_Settings.cpp`).
 
 `CommandLineArgs::GetSettingValue(name, implicit_value = "1")` reads a single
 setting before a settings snapshot exists. Pass its exact, case-sensitive name
@@ -277,6 +277,79 @@ fork and Windows-service flags, config selection, writable-root selection, and
 value on every occurrence, even when a later request is valid. Sub-configs and
 `+`-append overrides retain their order; the writable root uses the first explicit
 nonempty valid path. These helpers neither load configuration nor apply overrides.
+
+### Recipients of a group
+
+A group covers one subject and has one recipient. The role in its `///@ ExportSettings` line decides which baked profiles carry its nonzero values:
+
+| Role | Groups | Profiles |
+| --- | --- | --- |
+| `Common` | `Common`, `Script`, `AngelScript`, `Network`, `Movement`, `Geometry`, `Agent` | client and server, full and embedded |
+| `Client` | `ClientNetwork`, `ClientMovement`, `Window`, `View`, `Model`, `Render`, `Audio`, `Web`, `Updater`, `Client` | client and server, full and embedded |
+| `Mapper` | `Mapper` | server, full and embedded |
+| `Server` | `ManagedScript`, `NativeScript`, `ServerNetwork`, `ServerMovement`, `SpriteMesh`, `Baking`, `DataBase`, `ServerWindow`, `Server` | server, full and embedded |
+| `Server` | `Packaging`, `Android` | none: the packager reads the config of the project |
+
+A server profile also carries the client and Mapper groups, because the server starts embedded clients and a packaged Mapper and the viewers start from the server profile. A player can read a client profile, so what only the server, the build or a tool reads belongs to a `Server` or `Mapper` group. Native client code compiles a read of such a group and gets zero in a packaged client; `BuildTools/tests/test_client_setting_reads.py` refuses a new read of this kind. `Source/Tests/Test_ConfigBaker.cpp` lists the recipient of every group.
+
+A script sees the Engine settings of its side only: a server script the `Common` and `Server` groups, a client script `Common` and `Client`, a Mapper script these two and `Mapper`.
+
+Put a new setting into the group of its subject whose role matches the reader. A duration ends with `Ms` or `Us`; `Period` names a repeat and `Timeout` a deadline.
+
+### Values from a list
+
+These settings take one word of a list, spelled exactly as here. An empty value means the default.
+
+| Setting | Words | Default |
+| --- | --- | --- |
+| `ClientNetwork.ProxyType` | `None`, `Socks4`, `Socks5`, `Http` | `None` |
+| `Model.Quality` | `Fixed`, `Automatic`, `Maximum`, `Balanced`, `Performance` | `Fixed` |
+| `Render.Backend` | `OpenGL`, `Direct3D`, `Vulkan`, `SDLGpu` | the preferred backend of the platform |
+| `Render.ImGuiColorStyle` | `Light`, `Classic`, `Dark` | `Light` |
+| `Updater.SplashLayout` | `Fit`, `Stretch`, `Fill`, `Center` | `Fit` |
+| `Updater.InfoPosition` | `Top`, `Center`, `Bottom` | `Center` |
+| `Server.ProtoMapGridType`, `Server.MapInstanceGridType` | `Static`, `Chunked`, `Dynamic` | `Dynamic` |
+
+`ConfigBaker` checks the words of the root config and of every sub-config. An unknown word fails the bake with `Setting does not accept this word`, the value and the expected words. A value with a `$TARGET_ENV{}` or `$TARGET_FILE{}` reference passes, because only the application resolves it. The reader of the setting checks the word again and refuses an unknown one, and a `Render.Backend` that the build lacks stops the application. Only the update screen logs a warning and takes the default, so an installed client can still download a corrected config. An unknown word that a player wrote is skipped before that, see [below](#options-saved-by-a-player).
+
+### Read-only and retired names
+
+A config cannot write the following settings. The error names the source of the value.
+
+| Setting | Source of the value |
+| --- | --- |
+| `Geometry.MapHexWidth` | CMake option `FO_MAP_HEX_WIDTH` |
+| `Geometry.MapHexHeight`, `Geometry.MapHexLineHeight` | CMake option `FO_MAP_HEX_HEIGHT` |
+| `Geometry.MapCameraAngle` | CMake option `FO_MAP_CAMERA_ANGLE` |
+| `Network.CompatibilityVersion` | the build |
+| `Common.Packaged` | the packager |
+| `Agent.EmbeddedIndex` | the server, for its embedded clients |
+
+The Engine also refuses the retired names of its settings, because such a name would otherwise become a custom setting that changes nothing. The error `Setting is refused` says what to write instead and never prints the value. A project cannot give its own setting a retired name either. [Migrate Engine Settings](../../how-to/migration/engine-settings.md) lists the names. The check stands in the code under `FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31")`. When it leaves, a retired name becomes an unknown setting.
+
+| Where the name is written | Retired name | Read-only name |
+| --- | --- | --- |
+| Main config, applied sub-config | error | error |
+| Command line of a server, a tool or an unpackaged application | error | error |
+| Command line of a packaged client | skipped with a warning, `GetCommandLineArgs()` keeps the argument | the same |
+| `LocalSettings.focfg` | skipped with a warning | the same |
+| `SetSettingValue()`, startup overrides | error | accepted |
+| `GetRuntimeSetting()`, `SetRuntimeSetting()` | error | reading only |
+| `Game.SetUserConfig()` | error, nothing is saved | saved, skipped at the next start |
+
+### Options saved by a player
+
+`LocalSettings.focfg` in the cache directory holds the options that `Game.SetUserConfig` saved. Another version of the game may have written the file, so no option in it stops the start. `ApplyLocalConfig()` reads the root section only. It skips a retired name, a read-only name and a value that the setting does not accept, and logs `Saved option is skipped: ...` with the name and without the value. A `Render.Backend` that this build lacks is such a value. It logs nothing for a retired name whose replacement stands in the same file, or the same option in a group of the project, so a game may keep both lines for an earlier version. A saved `Client.Language` that is not in `Common.Languages` gives way to the first language, with a warning.
+
+The command line of a packaged client is also the player's, so `ApplyCommandLine()` skips there the same names and values and logs `Command line argument is skipped: ...`. The value of the profile stays.
+
+`ClientNetwork.ProxyType` is never skipped in either place, because the client must not go past the proxy that the player chose. A number from an earlier version becomes its word, and an unknown word fails the connection.
+
+The frontend records the cache directory selected for `LocalSettings.focfg` before applying that file: the file may itself change `Common.CachePath`. `GlobalSettings::GetLocalConfigCachePath()` exposes this load provenance separately from configuration values; it can be absent when the frontend has not selected a path. `CopyFrom` retains it, while `ApplyGameSettings` does not replace it. `Game.SetUserConfig` writes to that selected directory when available and reports a write failure to its caller; other cache entries keep their effective cache directory.
+
+A resource update may select another cache directory. While that directory has no local configuration, `ApplyAppSettingsOverrides` applies the preferences of the running client and `PreserveLocalConfig` copies them there. An existing destination is kept, including an empty file. After a game-only update the client saves its preferences to the new directory. The copy is not coordinated with other running clients: it can hold an older snapshot or replace a file that another client creates at the same moment.
+
+The frontend accepts a missing or empty local configuration. It reports a detected read failure, a non-directory cache path, or failure to create the configured writable cache instead of treating that condition as an empty configuration.
 
 ## Resource packs and data sources
 
@@ -389,8 +462,8 @@ Related consumers are covered by resource, client, server, script, and baker tes
 - Runtime resource consumption: `Source/Client/ResourceManager.*` plus owning runtime docs.
 - Particle source selection, `.spark`/`.efkproj` compilation, and `.spk`/`.efk` runtime consumption: `Source/Tools/ParticleBaker.*`, `Source/Client/ParticleRuntime.*`, `Source/Client/VisualParticles.*`, and [Particle Format And Runtime](../../how-to/content/particle-format.md).
 - Font face raw-copy selection and runtime consumption: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/FontManager.*`, and [Font Formats And Text Layout](../../how-to/content/font-format.md).
-- Audio baking, sound indexing, Vorbis decoding, and client playback: `Baking.AudioVorbisQuality`, `Audio.SoundFileExtensions`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*`, and [Audio](../../how-to/content/audio.md).
-- Video raw-copy selection, exact-path loading, Ogg/Theora decode, fullscreen/embedded client playback, and memory ownership: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Client/Client.*`, and [Video](../../how-to/content/video.md).
+- Audio baking, sound indexing, Vorbis decoding, and client playback: `Baking.AudioVorbisQuality`, `Audio.*`, `Source/Tools/AudioBaker.*`, `Source/Client/AudioManager.*`, and [Audio](../../how-to/content/audio.md).
+- Video raw-copy selection, exact-path loading, Ogg/Theora decode, script-owned client playback, and memory ownership: `Baking.RawCopyFileExtensions`, `Source/Tools/RawCopyBaker.*`, `Source/Client/VideoClip.*`, `Source/Scripting/ClientGlobalScriptMethods.cpp`, and [Video](../../how-to/content/video.md).
 - Resource-pack generation: [Baking Pipeline](../../explanation/content-pipeline/baking.md) and `Source/Tools/*Baker.*`.
 
 ## Validation checklist
@@ -468,12 +541,10 @@ version. During an optional standalone-client bootstrap, a different or missing
 stamp defers that profile to the embedded fallback without parsing it. This allows
 the native updater's restart to precede the matching resource synchronization.
 Current matching profiles still apply once; metadata and resource checks remain
-mandatory before starting the game. No old setting names are interpreted.
+mandatory before starting the game.
 
-The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. Package-time settings are resolved from the full profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
+The Config baker writes two profiles per role and sub-config: `.fomain-server/client` contains the full resource configuration; `.fomain-embedded-server/client` contains only Engine settings and the explicitly listed `Baking.BootstrapGameSettings`. Both carry resource-pack declarations and omit typed zeros. The packager embeds the smaller profile into executables and runtime libraries, while keeping the full selected profile in Metadata. A Client package takes the client profiles; a server, a Mapper and the viewers take the server ones. The packager reads its own settings from the config of the project with the sub-config of `-config` applied, not from a profile. Missing embedded profiles fail packaging; they do not fall back to embedding gameplay settings. Startup still applies exactly one selected main profile.
 
 The packager moves the main-section `Common.ResourcesPath` line to the first line of each embedded profile so bootstrap finds it immediately. Its value and all other line ordering are preserved; full resource profiles and baked source files are unchanged.
 
 Embedded game clients use the common client distribution for interthread connections, including its managed runtime pack. Their handshake requests the common update descriptor; ordinary network game clients and every updater connection retain the platform-specific descriptor. Resource hashes are checked against the selected descriptor in both cases.
-
-The targeted refusal of retired `Baking.ResourcesDir`, `Baking.CacheResources`, `Baking.PlatformBinaries`, `Baking.ClientResources` and `Baking.ServerResources` is marked `FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31")` in the implementation and its rejection tests. `Render.ModelDirectDraw` is refused the same way under `FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31")`. A dated marker tracks removal of its diagnostic and adds no runtime work or old-name aliases.

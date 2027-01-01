@@ -88,7 +88,7 @@ namespace
                                  "ServerNetwork.UpdateFilesInMemory = {}\n"
                                  "Network.FastUpdateEnabled = {}\n"
                                  "Network.FastUpdateChunkSize = {}\n"
-                                 "Network.FastUpdateRequestTimeout = 50\n"
+                                 "Network.FastUpdateRequestTimeoutMs = 50\n"
                                  "Network.FastUpdateMaxRetries = {}\n"
                                  "Network.FastUpdateMaxSockets = 2\n"
                                  "Network.UpdateManifestSignatureRequired = True\n"
@@ -1197,7 +1197,7 @@ TEST_CASE("ContentUpdater")
 
         uint16_t port {AcquireContentUpdaterTestPort()};
         auto settings {MakeUpdaterSettings(temp_dir, port)};
-        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 3\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 3\nNetwork.FastUpdateRequestTimeoutMs = 60000\n"};
         settings.ApplyConfigFile(transfer_config, "");
         vector<uint8_t> payload {MakePayload(700)};
 
@@ -1300,7 +1300,7 @@ TEST_CASE("ContentUpdater")
         int32_t max_retries {GENERATE(0, 1)};
         bool has_second_endpoint {GENERATE(false, true)};
         auto settings {MakeUpdaterSettings(temp_dir, wrong_port, true, std::nullopt, true, max_retries)};
-        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 2\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 2\nNetwork.FastUpdateRequestTimeoutMs = 60000\n"};
         settings.ApplyConfigFile(transfer_config, "");
         vector<uint8_t> payload {MakePayload(514)};
         vector<uint8_t> wrong_payload(payload.size(), uint8_t {0xEE});
@@ -1391,7 +1391,7 @@ TEST_CASE("ContentUpdater")
         uint16_t port {AcquireContentUpdaterTestPort()};
         uint16_t stranger_port {AcquireContentUpdaterTestPort()};
         auto settings {MakeUpdaterSettings(temp_dir, port)};
-        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeoutMs = 60000\n"};
         settings.ApplyConfigFile(transfer_config, "");
         vector<uint8_t> payload {MakePayload(257 * 8)};
 
@@ -1474,7 +1474,7 @@ TEST_CASE("ContentUpdater")
         uint16_t serving_port {AcquireContentUpdaterTestPort()};
         bool has_second_endpoint {GENERATE(false, true)};
         auto settings {MakeUpdaterSettings(temp_dir, challenging_port, true, std::nullopt, true, 1)};
-        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeout = 60000\n"};
+        ConfigFile transfer_config {"Network.FastUpdateMaxSockets = 1\nNetwork.FastUpdateRequestTimeoutMs = 60000\n"};
         settings.ApplyConfigFile(transfer_config, "");
         vector<uint8_t> payload {MakePayload(257)};
 

@@ -110,7 +110,7 @@ Packaging performs these steps:
 2. copy the Engine Android project template into a clean output tree;
 3. copy `lib<ProjectDevName>_Client.so` into `app/libs/<abi>/libmain.so`, strip its symbols, and patch its embedded resources, config, build name, and packaged marker;
 4. move the client `.fores` resource packs under `app/src/main/assets/Resources`;
-5. read Android values from the baked effective config of the selected sub-config;
+5. read the `Android.*` values from the project config with the selected sub-config applied;
 6. patch Gradle, manifest, activity, strings, icon, optional Java sources, SDK, and NDK fields.
 
 The generated tree is disposable build output. Change the Engine template or an authored project setting instead of maintaining edits inside `Workspace/android-debug`.
@@ -153,7 +153,7 @@ Use Android SDK tools such as `apkanalyzer`, `aapt2`, and `apksigner` from the p
 
 ## Android package configuration
 
-The fixed package settings are registered in `Source/Common/Settings.inc` and exported on the server/config-baking side:
+The fixed package settings are registered in `Source/Common/Settings.inc`. Only the packager reads them, and no baked profile carries them:
 
 | Setting | Default | Contract |
 |---|---|---|
@@ -164,7 +164,7 @@ The fixed package settings are registered in `Source/Common/Settings.inc` and ex
 | `Android.CompileSdk` | `35` | Gradle compile SDK; provision the matching SDK platform. |
 | `Android.ScreenOrientation` | `landscape` | Manifest activity orientation value. |
 | `Android.Icon` | empty | Optional project PNG copied to every legacy mipmap density; empty preserves the platform launcher. |
-| `Android.Keystore` | empty | Release keystore path read from baked target config and resolved relative to project config. |
+| `Android.Keystore` | empty | Release keystore path, relative to the project config. |
 | `Android.KeystorePassword` | empty | Release store password. |
 | `Android.KeyAlias` | empty | Release key alias. |
 | `Android.KeyPassword` | empty | Release key password. |
@@ -175,7 +175,7 @@ The icon check verifies an existing file and PNG signature only. The same bytes 
 
 ### Package-only extension families
 
-The main config and the selected sub-config may also contain the following keys. The packager reads them from the baked effective config:
+The main config and the selected sub-config may also contain the following keys:
 
 | Prefix | Behavior |
 |---|---|
@@ -190,9 +190,9 @@ The current manifest template has no generic config family for extra permissions
 
 ### Config precedence and secrets
 
-`package.py` reads Android settings from the baked effective target config. It does not overlay authored `Android.*` keys or resolve `$TARGET_ENV{...}` / `$TARGET_FILE{...}` on the packaging host. A concrete signing password therefore enters baked config, while a retained target directive remains a literal string and cannot supply signing credentials.
+`package.py` reads the Android settings from the project config with the selected sub-config applied, not from a baked profile. It resolves `$ENV{...}`, `$FILE{...}`, `$TARGET_ENV{...}`, and `$TARGET_FILE{...}` on the packaging host; an unset variable or a missing file stops the package. `ConfigBaker` writes no `Android.*` value into any profile.
 
-The following runtime-directive syntax is intentionally **not** a working package-secret handoff:
+Give the signing values as references that only the packager resolves:
 
 ```ini
 Android.Keystore = $TARGET_ENV{MYGAME_ANDROID_KEYSTORE_PATH}
@@ -201,7 +201,7 @@ Android.KeyAlias = $TARGET_ENV{MYGAME_ANDROID_KEY_ALIAS}
 Android.KeyPassword = $TARGET_ENV{MYGAME_ANDROID_KEY_PASSWORD}
 ```
 
-Never put real signing values in authored or baked config, documentation, fixtures, logs, generated trees, archives, or manifests. The current Engine has no host-only Android signing-secret input; leave the tuple empty for development output or sign in a protected project-owned stage. [Security and Secrets](../release/security-and-secrets.md) owns provisioning, redaction, rotation, CI trust, and incident handling.
+Set these variables only in the protected step that packages the release. Never put real signing values in the config itself, documentation, fixtures, logs, generated trees, archives, or manifests. Leave the tuple empty for development output. [Security and Secrets](../release/security-and-secrets.md) owns provisioning, redaction, rotation, CI trust, and incident handling.
 
 ## Runtime bootstrap and resource staging
 
@@ -337,7 +337,7 @@ The Engine CI matrix intentionally does not supply this device evidence. A proje
 | `System.loadLibrary` aborts with `NoSuchMethodError` for `SDLActivity.nativeSetupJNI` | SDL Java/native glue mismatch; resync the template from the vendored SDL tree and run `test_android_sdl_java_glue.py` |
 | Startup says `Executable path could not be resolved` | the bundled-runtime path was resolved on a mobile target; it must remain behind `CanSelfUpdateNativeModules` |
 | Engine log is absent from logcat | read the app-private `files/<project>.log` from a debug APK with `adb shell run-as <package> cat ...` |
-| Emulator renderer dies before a non-visual probe | emulator Vulkan may lack BGRA8 and GLES may reject the updater path; use `Render.NullRenderer=True` for `ManagedScript.InteropProbeOnStart`, but keep real-device rendering qualification |
+| Emulator renderer dies before a non-visual probe | emulator Vulkan may lack BGRA8 and GLES may reject the updater path; use `Render.NullRenderer=True` for `Script.ManagedInteropProbeOnStart`, but keep real-device rendering qualification |
 | Content is missing or stale | installed APK hash/path and uncompressed `.fores` entries, chosen writable replacement/patch, retained `.foindex` cache, and server descriptor |
 | Client cannot reach host | typed `server_host` extra, selected LAN address, server bind address, firewall, ports, and compatibility version |
 | Client asks for native update | Android native self-update is unsupported; install a compatible APK instead of retrying the resource updater |

@@ -33,9 +33,6 @@ public:
     auto operator=(CritterManager&&) noexcept = delete;
     ~CritterManager() = default;
 
-    [[nodiscard]] auto GetNonPlayerCritters() -> vector<refcount_ptr<Critter>>;
-    [[nodiscard]] auto GetPlayerCritters() -> vector<refcount_ptr<Critter>>;
-
     auto CreateCritterOnMap(hstring proto_id, nptr<const Properties> props, ptr<Map> map, mpos hex, mdir dir) -> ptr<Critter>;
     void DestroyCritter(ptr<Critter> cr);
     void DestroyInventory(ptr<Critter> cr);

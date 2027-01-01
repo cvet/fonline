@@ -76,6 +76,28 @@ TEST_CASE("ApplicationHeadlessMode")
     CHECK(IsNonInteractiveMode());
 }
 
+TEST_CASE("HeadlessApplicationStartsWithTheConfiguredWindowAndCap")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    BakerTests::OverrideSetting(settings.Window.Width, 640);
+    BakerTests::OverrideSetting(settings.Window.Height, 360);
+    BakerTests::OverrideSetting(settings.Window.Fullscreen, true);
+    BakerTests::OverrideSetting(settings.Render.FrameRateCap, 37);
+
+    auto app {safe_alloc::make_unique<Application>(std::move(settings), AppInitFlags::None)};
+
+    CHECK(app->ScreenState.Size == isize32 {640, 360});
+    CHECK(app->ScreenState.Fullscreen);
+    CHECK(app->MainWindow.GetSize() == isize32 {640, 360});
+    CHECK(app->GetFrameRateCap() == 37);
+
+    // Zero removes the cap of the running application and leaves the configured one as it was
+    app->SetFrameRateCap(0);
+    CHECK(app->GetFrameRateCap() == 0);
+    CHECK(app->Settings.Render.FrameRateCap == 37);
+}
+
 TEST_CASE("ApplicationNonInteractiveErrorMessage", "[.][ApplicationNonInteractiveErrors]")
 {
     ptr<Application> app {GetApp()};
@@ -454,8 +476,7 @@ TEST_CASE("StubAppWindowServesAsAnEmbedderFrontend")
         CHECK(window->GetDisplayModes().empty());
 
         isize32 initial_size {window->GetSize()};
-        CHECK(initial_size.width > 0);
-        CHECK(initial_size.height > 0);
+        CHECK(initial_size == isize32 {settings.Window.Width, settings.Window.Height});
         CHECK(window->GetScreenSize() == initial_size);
         CHECK_FALSE(window->IsVirtual());
 

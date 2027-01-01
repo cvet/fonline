@@ -83,7 +83,7 @@ protected:
     }
 #include "Settings.inc"
 
-struct GlobalSettings : virtual ClientSettings, virtual ServerSettings, virtual BakingSettings, virtual BaseSettings
+struct GlobalSettings : virtual ClientSettings, virtual ServerSettings, virtual MapperSettings, virtual BakingSettings, virtual BaseSettings
 {
 public:
     explicit GlobalSettings(bool baking_mode);
@@ -101,17 +101,26 @@ public:
     [[nodiscard]] auto GetPackagedRuntimeName() const noexcept -> const string& { return _packagedRuntimeName; }
     [[nodiscard]] auto HasEngineSettingsChanges(const GlobalSettings& other) const -> bool;
     [[nodiscard]] auto HasCompleteConfig() const noexcept -> bool { return _setupState == SetupState::Complete; }
-    // Server.DbStorage, ServerNetwork.UpdateManifestSigningKey and names matching Common.SecretSettingTokens, case-insensitively
+    // Names matching DataBase.Storage, ServerNetwork.UpdateManifestSigningKey or Common.SecretSettingTokens, case-insensitively
     [[nodiscard]] auto IsSecretSettingName(string_view name) const -> bool;
     // Current text of every engine and custom setting, with secret values replaced by ***
     [[nodiscard]] auto CollectSettingTexts() const -> map<string, string>;
+    // Words a choice setting accepts, empty for a setting that is not a choice; an empty value of a choice means its default
+    [[nodiscard]] static auto GetSettingWords(string_view name) noexcept -> const_span<string_view>;
+    // Where the value of a setting that no person may write comes from, empty for any other setting
+    [[nodiscard]] static auto GetReadOnlySettingSource(string_view name) noexcept -> string_view;
+    // What to write instead of a retired setting, empty for any other name
+    [[nodiscard]] static auto GetRetiredSettingAdvice(string_view name) noexcept -> string_view;
 
     void SetupConfigAtPath(string_view config_name, string_view config_dir);
     void SetupInternalConfig();
     void SetupResourceConfig(string_view content);
     void SetupDefaultSettings();
     void ApplyConfigFile(ConfigFile& config, string_view config_dir);
-    void ApplyCommandLine(CommandLineArgs args);
+    // Applies the options a player saved on this machine: what the current program does not accept is skipped with a warning
+    void ApplyLocalConfig(ConfigFile& config);
+    // An installed client is started by its player, so there an argument that it does not accept is skipped with a warning
+    void ApplyCommandLine(CommandLineArgs args, bool installed_client = false);
     void ApplyGameSettings(const GlobalSettings& other);
     void ApplyStartupOverrides(const GlobalSettings& source);
     void ApplySubConfigSection(string_view name);
@@ -123,7 +132,6 @@ public:
     void SetCustomSetting(string_view name, any_t value);
     auto GetRuntimeSetting(const string& name) const -> string;
     void SetRuntimeSetting(const string& name, const string& value);
-    void Draw(bool editable);
     auto Save() const -> map<string, string>;
 
 private:
@@ -135,10 +143,17 @@ private:
     };
 
     void VerifyFreshSettings() const;
+    void SetWrittenValue(const string& setting_name, const string& setting_value, string_view config_dir);
     void SetValue(const string& setting_name, const string& setting_value, string_view config_dir = "");
+    // Applies a value that a player wrote, maybe for another version or machine; false when this build does not accept it
+    auto TrySetPlayerValue(string_view name, string_view value) -> bool;
     void AddResourcePacks(const vector<ptr<map<string_view, string_view>>>& res_packs, string_view config_dir);
     void AddSubConfigs(const vector<ptr<map<string_view, string_view>>>& sub_configs, string_view config_dir);
     void ApplyIgnoreInputDirs();
+
+    // Why a person may not write a setting under this name, empty when he may
+    static auto DescribeNameRefusal(string_view name) -> string;
+    static void VerifyNameIsNotRetired(string_view name);
 
     bool _bakingMode {};
     SetupState _setupState {SetupState::Fresh};

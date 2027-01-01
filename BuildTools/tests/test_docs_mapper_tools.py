@@ -188,7 +188,7 @@ class MapperToolsDocumentationTests(unittest.TestCase):
             "map-only path",
             "platform screenshot tool",
             "non-uniform test map and pixel inspection",
-            "Render.HeadlessWindow=True",
+            "Window.Hidden=True",
         ):
             self.assertIn(marker, guide)
 

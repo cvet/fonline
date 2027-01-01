@@ -5,7 +5,7 @@ document_id: baking-pipeline
 locale: ru
 permalink: /Docs/ru/explanation/content-pipeline/baking.html
 ---
-<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"d3628633de707a70c544689c5ed2d73288ff8fd3b720b51b2731cdee6bf7f8ab"} -->
+<!-- docs-translation: {"document_id":"baking-pipeline","locale":"ru","source_path":"Docs/en/explanation/content-pipeline/baking.md","source_sha256":"cf6ef4d2a798e6f363a840156ad442076d0bb2eb5890524fa4e3e2048e7969cb"} -->
 # Конвейер запекания ресурсов
 
 Начните с каталога `BakeOutput` того профиля, который вы собрали. Файл может быть доступен при разработке и отсутствовать в установленной игре. Проследите путь одного ресурса от исходника до приложения.
@@ -386,7 +386,7 @@ Cleanup устаревших runtime resources пропускает любой `
 - `mode.forceRequested`, `mode.fullRebuild`, `mode.rebuildReason`, `mode.singleThread`;
 - возможные значения причины пересборки — `incremental`, `requested`, `build_hash_changed`, `baking_config_changed`, `content_selection_changed`, `missing_build_hash`. Без хеша сборки движок перепроверяет все результаты, даже если остальные маркеры позволяют сохранить кеш.
 
-`Resources.content-selection` — служебная запись с версией. Если она отсутствует или изменились определения пакетов, стороны, обработчики, входные каталоги и архивы, фильтры или параметры преобразования, нужна полная пересборка. Учитываются порядок языков и их наследование, привязка текстов и правила наследования прототипов, клиентские коллекции, качество звука, уровень шейдеров и границы моделей. Смена профиля может изменить их даже при одинаковом содержимом всех запечённых конфигураций. Изменение только сжатия архивов или расписания задач не требует повторного преобразования.
+`Resources.content-selection` — служебная запись с версией. Если она отсутствует или изменились определения пакетов, стороны, обработчики, входные каталоги и архивы, фильтры или параметры преобразования, нужна полная пересборка. Учитываются порядок языков и их наследование, привязка текстов и правила наследования прототипов, клиентские коллекции, качество звука, уровень шейдеров, порог покрытия клеток футпринтом и границы моделей. Смена профиля может изменить их даже при одинаковом содержимом всех запечённых конфигураций. Изменение только сжатия архивов или расписания задач не требует повторного преобразования.
 
 Для скриптов, метаданных, прототипов, карт и текстов запись также учитывает отсортированные имена исходников и их поставщиков в каждом пакете. При изменении состава движок перепроверяет пакет, даже если максимальное время записи осталось прежним. Фильтры текстов зависят и от исключённых имён во всех пакетах. Изменение результата или удаление последнего сборного файла метаданных или прототипов требует перепроверки последующих этапов. При очистке учитываются коллекции текстов и языки. Устаревшие выходы удаляются до поиска ссылок из карт и прототипов для поставки. Если изменить файл с сохранением времени записи, может потребоваться принудительная выпечка.
 
@@ -595,13 +595,13 @@ Index объединяет опубликованные корни: у напр�
 `ModelInfoBaker` пишет model descriptions и companion `ModelAnimationInfo.foinfo` версии 2. Контракт включает:
 
 - aggregate `ModelBoundsMin*`/`ModelBoundsMax*` по всем animation envelopes либо static geometry при отсутствии mappings;
-- deterministic `ViewBoundsMin*`/`ViewBoundsMax*`: сначала пара `Animation.PreviewStateAnim` / `Animation.PreviewActionAnim`, затем первая валидная animation или static fallback;
+- deterministic `ViewBoundsMin*`/`ViewBoundsMax*`: bounds [клипа покоя](../../how-to/content/model-animation.md#поза-покоя), то есть первой валидной записи `Anim`, а без клипов static fallback;
 - `BoundsStateAnimations`/`BoundsActionAnimations` и parallel min/max arrays для отдельных animation AABB.
 
 Bounds строятся по каждому animation key, midpoint между соседними keys и сетке
 60 Hz. Общий timeline не пропускает экстремум быстрой дуги и остаётся
-детерминированным независимо от camera, projection factor, model-sprite
-resolution и renderer backend.
+детерминированным независимо от camera, world scale, model-sprite resolution
+и renderer backend.
 
 `Baking.PreciseModelBounds` выбирает измерение geometry в каждом sample:
 
@@ -646,7 +646,7 @@ Companion хранит effective `(state, action)` durations после `AnimSpe
 
 Direct3D использует запечённый `-dxbc`, полученный из HLSL SPIRV-Cross через
 vendored vkd3d-shader, а не компилирует HLSL в runtime. Опциональный
-`Baking.Direct3DLevel9Shaders` вызывает `Direct3DLevel9.cpp` и добавляет chunk
+`Render.Direct3DLevel9` вызывает `Direct3DLevel9.cpp` и добавляет chunk
 `Aon9` уровня 9.3 только к non-model effects. Неподдерживаемые конструкции
 прерывают запекание. Renderer с 3D не использует устройство 9.3; уровни 9.1/9.2
 не поддерживаются. См. [формат эффектов](../../how-to/content/effect-format.md#выходы-запекания).
@@ -722,7 +722,7 @@ Dependency snapshot хранится в `<BakeOutput>/.baker-cache/Effekseer/<pa
 `ModelMeshBaker` отклоняет mesh node с отрицательным determinant `geometry_to_world`. Такой node экспортирован с отрицательным scale: отражение меняет ориентацию поверхности, поэтому normals и winding треугольников расходятся с lighting и back-face culling. Baker не скрывает дефект source переворотом normals/winding; mirrored object нужно заморозить обратно к положительному scale в authoring tool.
 
 `ModelInfoBaker` также проверяет масштаб модели по диапазону
-`Baking.ModelAttachmentMinExtent` .. `Baking.ModelAttachmentMaxExtent`. Для
+`Baking.ModelMinExtent` .. `Baking.ModelMaxExtent`. Для
 прямой ссылки `Attach` на bare `.fbx` проверяется maximum-axis extent статических
 bounds. Для каждой секции `.fo3d` проверяется aggregate `ModelBounds`: union
 animation envelopes либо static geometry, если mappings отсутствуют. Full bake
@@ -734,8 +734,8 @@ bake выполняет ту же проверку перед записью des
 Baker не использует `AppRender::MAX_ATLAS_WIDTH` / `HEIGHT` build host как
 контракт устройства. Portable layout math использует
 `AppRender::MIN_ATLAS_SIZE / FRAME_SCALE`. Runtime preview zoom всё ещё может
-увеличить допустимый envelope сверх `Render.ModelSpriteMaxTextureWidth` /
-`Height`; `RefreshFrameLayout` ограничивает scratch texture и рисует с crop
+увеличить допустимый envelope сверх `Model.MaxSpriteTextureSize`;
+`RefreshFrameLayout` ограничивает scratch texture и рисует с crop
 вместо завершения процесса.
 
 Schema 1 остаётся native-endian для little-endian targets; big-endian потребует новой схемы.
@@ -758,7 +758,7 @@ Reader получает expected identity и до Ozz codec отклоняет m
 
 `ModelInfoBaker` строит canonical runtime skeleton, unique animations, remaps, presence masks и nearest timelines. Payload проходит write/read-back validation. Signed TRS допускает mirror через X scale и требует `T*R*S` round-trip с relative tolerance `1e-4`; shear, zero scale, invalid quaternion/ranges/durations/timepoints, более 1024 joints или 65535 timepoints и animated aliased roots запрещены. Missing base tracks заполняются canonical rest, animation-only — identity, presence byte остаётся zero.
 
-Каждый `.fo3d` output начинается с `LFMODINF`, schema `6`, flags `0`, затем positional description и обязательный length-prefixed `LFOZZRIG` schema 2. Каждый geometry link несёт union AABB и счётный набор per-animation боксов с ключом `(StateAnim, ActionAnim)`, поэтому client берёт envelope активного клипа, а не union для любой позы. Описание также хранит IK-цепочки, сиденья и их IK-цели, рулевые кости, примитивы разрезов и кости отсечения. Любое изменение layout `LFMODINF` несовместимо: оно поднимает `MODEL_DESCRIPTION_SCHEMA_VERSION` тем же изменением, а новый runtime и полный rebake ресурсов поставляются вместе. Rig содержит signatures, skeleton, base remap, unique animation/remap pairs с авторскими событиями клипов и sorted `(StateAnim, ActionAnim) -> (clip index, reversed)`. Manifest повторяет source identity/signature и сверяет их с nested `LFOZZARC`. Counts/order/duplicates/bindings/remaps/consumption/tags/topology/rest/tracks/durations проверяются до публикации immutable `ModelInformation`. Unversioned descriptions не поддерживаются.
+Каждый `.fo3d` output начинается с `LFMODINF`, schema `7`, flags `0`, затем positional description и обязательный length-prefixed `LFOZZRIG` schema 2. Каждый geometry link несёт union AABB и счётный набор per-animation боксов с ключом `(StateAnim, ActionAnim)`, поэтому client берёт envelope активного клипа, а не union для любой позы. Описание также хранит IK-цепочки, сиденья и их IK-цели, кости поворота с их долями, ведомые кости с осями и пределами, примитивы разрезов и кости отсечения. Любое изменение layout `LFMODINF` несовместимо: оно поднимает `MODEL_DESCRIPTION_SCHEMA_VERSION` тем же изменением, а новый runtime и полный rebake ресурсов поставляются вместе. Rig содержит signatures, skeleton, base remap, unique animation/remap pairs с авторскими событиями клипов и sorted `(StateAnim, ActionAnim) -> (clip index, reversed)`. Manifest повторяет source identity/signature и сверяет их с nested `LFOZZARC`. Counts/order/duplicates/bindings/remaps/consumption/tags/topology/rest/tracks/durations проверяются до публикации immutable `ModelInformation`. Unversioned descriptions не поддерживаются.
 
 Generated Ozz rig является единственным production clip/pose payload. `ModelAnimationController` хранит LF timeline/events и Ozz clip metadata; sampling, blending, movement replacement, procedural rotations и local-to-model выполняются per-instance. Cross-model sharing или persisted cache требуют отдельного измеренного обоснования.
 
@@ -846,4 +846,4 @@ Config bakers опускают типизированные нули после 
 Metadata Setting содержит только имя/тип. Перед раздачей профилей пересоберите
 native-роли и выполните один согласованный rebake.
 
-Config baker пишет два профиля для каждой роли и sub-config: `.fomain-server/client` содержит полную конфигурацию ресурсов; `.fomain-embedded-server/client` — только настройки движка и явно перечисленные `Baking.BootstrapGameSettings`. Оба содержат объявления resource packs и пропускают типизированные нули. Упаковщик встраивает меньший профиль в executable и runtime libraries, а полный выбранный профиль оставляет в Metadata. Настройки самой упаковки разрешаются из полного профиля. Отсутствие embedded-профиля прерывает упаковку; игровые значения вместо него не встраиваются. Startup по-прежнему применяет ровно один выбранный основной профиль.
+Config baker пишет два профиля для каждой роли и sub-config: `.fomain-server/client` содержит полную конфигурацию ресурсов; `.fomain-embedded-server/client` — только настройки движка и явно перечисленные `Baking.BootstrapGameSettings`. Оба содержат объявления resource packs и пропускают типизированные нули. Упаковщик встраивает меньший профиль в executable и runtime libraries, а полный выбранный профиль оставляет в Metadata. Настроек, которые читает только сервер или Mapper, в клиентских профилях нет, а серверный профиль содержит и клиентские; см. [получатели группы](../../reference/settings/configuration-and-data-sources.md#получатели-группы). Группы `Packaging` и `Android` не попадают ни в один профиль: упаковщик читает их из конфига проекта с применённым выбранным sub-config. Отсутствие embedded-профиля прерывает упаковку; игровые значения вместо него не встраиваются. Startup по-прежнему применяет ровно один выбранный основной профиль.

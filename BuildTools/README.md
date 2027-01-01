@@ -44,8 +44,8 @@ TrueType face binding, the default font, colored faces, the bitmap-font converte
 
 WAV/Ogg baking, Vorbis runtime decoding, playback handles and spatial updates, exact-path identity, mixing, and silent/headless behavior are versioned in `AudioInterface.json`; `docs_audio.py` derives live baker, resource, decoder, frontend, setting, and test evidence and renders the [audio reference](../Docs/en/reference/audio/index.md). Authoring guidance lives in [Audio Resources and Playback](../Docs/en/how-to/content/audio.md).
 
-Ogg/Theora delivery, whole-resource decoding, fullscreen queue/input/music
-behavior, embedded playback, rendering, and validation gaps are versioned in
+Ogg/Theora delivery, whole-resource decoding, script-owned playback,
+rendering, and validation gaps are versioned in
 `VideoInterface.json`; `docs_video.py` derives live decoder, client, script,
 rendering, raw-copy, dependency, and test evidence and renders the
 [video reference](../Docs/en/reference/video/index.md). Integration guidance lives in
@@ -102,7 +102,7 @@ The executable opt-in starter project lives under `Engine/Examples/MinimalProjec
 - `docs_image_format.py` validates `ImageFormatInterface.json` against ImageBaker, FOFRM/import sources, stock client factory/sheet/atlas/cache behavior, and tests, then writes/checks `Docs/generated/image-format.json`, canonical English pages under `Docs/en/reference/image-format/`, and compatibility routes under `Docs/generated/image-format/`.
 - `docs_particle_format.py` validates `ParticleFormatInterface.json` against raw-copy settings, SPARK XML/registry/descriptors, the Engine renderer, ParticleEditor, client runtime, script/model integrations, and tests, then writes/checks `Docs/generated/particle-format.json` plus XML, object, renderer, tooling, runtime, integration, and validation pages.
 - `docs_audio.py` validates `AudioInterface.json` against AudioBaker conversion/passthrough, AudioManager indexing and Vorbis decoding, script playback handles and spatial updates, frontend conversion/mixing, headless behavior, and native-test inventory, then writes/checks `Docs/generated/audio.json` plus format, delivery, decoding, playback, and validation pages.
-- `docs_video.py` validates `VideoInterface.json` against raw-copy settings, Ogg/Theora decoding, fullscreen queue/input/music/drawing, embedded script playback, renderer behavior, dependencies, and native-test inventory, then writes/checks `Docs/generated/video.json` plus format, delivery, decoding, fullscreen, embedded, and validation pages.
+- `docs_video.py` validates `VideoInterface.json` against raw-copy settings, Ogg/Theora decoding, script-owned playback, renderer behavior, dependencies, and native-test inventory, then writes/checks `Docs/generated/video.json` plus format, delivery, decoding, embedded, and validation pages.
 - `docs_agent_protocol.py` validates `AgentProtocol.json` against the reference client and the native agent host constants, then writes/checks `Docs/generated/agent-protocol.json` plus wire, method, scope/event, security, and integration/validation pages.
 - `docs_package.py` validates the package documentation model and executable `package.py` parser, then writes/checks `Docs/generated/package.json` plus package reference pages.
 - `docs_examples.py` validates `Examples/PublicRepositories.json` and the governance overlay, writes/checks `Docs/generated/public-examples.json` plus its registry page, materializes a source-ready example into a new clean candidate directory, and verifies external repository metadata, exact gitlink pins, required files, and provenance file bytes.
@@ -470,10 +470,10 @@ Android NDK version is pinned by `Engine/ThirdParty/android-ndk` and installed i
 The Gradle project template lives in `Engine/BuildTools/android-project/`, pins
 Android Gradle Plugin 9.3.0 with Gradle 9.5.0, compiles Java sources at language
 level 17, and uses `$PLACEHOLDER$` tokens patched by `package.py` during
-packaging. Android configuration values come from the baked effective config of
-the selected `SubConfig`, so sub-config overrides affect APK metadata. The bake
-resolves build-host `$ENV`/`$FILE` directives; `package.py` does not resolve
-`$TARGET_ENV`/`$TARGET_FILE`. Android SDKs that require application manifest
+packaging. Android configuration values come from the main config with the
+selected `SubConfig` applied, so sub-config overrides affect APK metadata.
+`package.py` resolves `$ENV`, `$FILE`, `$TARGET_ENV` and `$TARGET_FILE` in them
+on the packaging host. Android SDKs that require application manifest
 metadata can use `Android.ManifestMetaData.<android:name> = <android:value>`
 settings; the packager emits them as `<meta-data>` entries inside
 `<application>`. SDK Gradle setup can use
@@ -485,7 +485,7 @@ Package-specific Java sources can use
 non-empty source into the generated app package namespace and patches
 `$PACKAGE$` / `$CONFIG$`.
 
-Android release APK packaging signs the artifact. Configure signing through `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` in the project main config or sub-config. `package.py` reads them from the baked config and does not resolve `$TARGET_ENV{...}` or `$TARGET_FILE{...}`, so a real password would enter the baked config. Leave these settings empty and sign a production APK in a protected project-owned stage. `package.py` passes `Android.KeystorePassword` and `Android.KeyPassword` to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD` environment variables instead of writing them into the generated Gradle project. If you build the generated Gradle project manually, set those variables before `./gradlew assembleRelease`; if the signing settings are empty, packaging falls back to the Gradle debug signing key so generated package APKs remain installable on development devices. See [Security and Secrets](../Docs/en/how-to/release/security-and-secrets.md) for the complete boundary.
+Android release APK packaging signs the artifact. Configure signing through `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` in the project main config or sub-config. Give the passwords as `$TARGET_ENV{...}` or `$TARGET_FILE{...}` references: `package.py` resolves them on the packaging host, and no baked config contains these settings. A project that keeps its signing key away from that host leaves the settings empty and signs a production APK in a protected project-owned stage. `package.py` passes `Android.KeystorePassword` and `Android.KeyPassword` to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD` environment variables instead of writing them into the generated Gradle project. If you build the generated Gradle project manually, set those variables before `./gradlew assembleRelease`; if the signing settings are empty, packaging falls back to the Gradle debug signing key so generated package APKs remain installable on development devices. See [Security and Secrets](../Docs/en/how-to/release/security-and-secrets.md) for the complete boundary.
 
 APK packaging runs Gradle with `GRADLE_USER_HOME` under the current workspace output tree instead of the shared `~/.gradle`, so parallel CI package jobs do not contend for global Gradle caches.
 
@@ -594,10 +594,10 @@ Packaged Windows binaries can be code-signed at release time so antivirus/SmartS
 self-update flow downloads and executes a runtime DLL, so an unsigned client is the main heuristic trigger).
 Signing is **off by default** (current behavior: unsigned) and tool-agnostic:
 
-- Set `Packaging.CodeSigningHook` in the project main config to an **executable script** on the packaging host.
+- Set `Packaging.CodeSigningHook` in the project main config to an **executable script** on the packaging host. The path is relative to that config.
 - During `finalize_output`, before any Zip/Tar/Wix/Raw step, `package.py` calls `<hook> <absolute-pe-path>`
-  once for **every `*.exe`/`*.dll`** staged under the package tree - launcher exes (incl. the OpenGL variant),
-  the runtime DLLs, and the client-runtime **update payloads** (the downloaded-and-executed DLL). Signing last
+  once for **every `*.exe`/`*.dll`** staged under the package tree - launcher exes, the runtime DLLs, and the
+  client-runtime **update payloads** (the downloaded-and-executed DLL). Signing last
   means the signature covers the final patched bytes; covering the whole tree means archives, the MSI, and the
   updater payloads are all signed.
 - The hook must exit `0`; a non-zero exit **fails the package** so a release that asked to be signed never

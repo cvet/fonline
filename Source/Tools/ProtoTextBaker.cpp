@@ -25,7 +25,7 @@ struct ProtoOwnText
 ProtoTextBaker::ProtoTextBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
-    if (_context->GetSettings()->Baking.BakeLanguages.empty()) {
+    if (_context->GetSettings()->Common.Languages.empty()) {
         throw ProtoTextBakerException("No bake languages specified");
     }
 }
@@ -80,11 +80,11 @@ void ProtoTextBaker::BakeFiles(const FileCollection& files, string_view target_p
 
     max_write_time = std::max(max_write_time, _context->GetExcludedContentWriteTime());
 
-    if (_context->GetSettings()->Baking.BakeLanguages.empty()) {
-        throw ProtoTextBakerException("Prototype text baker cannot choose a default language because BakeLanguages is empty", _context->GetPackName());
+    if (_context->GetSettings()->Common.Languages.empty()) {
+        throw ProtoTextBakerException("Prototype text baker cannot choose a default language because Common.Languages is empty", _context->GetPackName());
     }
 
-    BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Baking.BakeLanguages)};
+    BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Common.Languages)};
 
     // Process files
     if (_context->HasBakeChecker()) {

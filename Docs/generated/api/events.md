@@ -22,6 +22,9 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1"></a>
 - [`symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onconnectingfailed-f6fcaaa5b1)
 
+<a id="symbol-script-event-client-game-oncritteranimationdrivenbone-9770e892f7"></a>
+- [`symbol-script-event-client-game-oncritteranimationdrivenbone-9770e892f7`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteranimationdrivenbone-9770e892f7)
+
 <a id="symbol-script-event-client-game-oncritteranimationevent-c0962a3bda"></a>
 - [`symbol-script-event-client-game-oncritteranimationevent-c0962a3bda`](../../en/reference/script-api/events.md#symbol-script-event-client-game-oncritteranimationevent-c0962a3bda)
 
@@ -124,17 +127,11 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 <a id="symbol-script-event-client-game-onrendermap-afterflushmap-b39c47473c"></a>
 - [`symbol-script-event-client-game-onrendermap-afterflushmap-b39c47473c`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-afterflushmap-b39c47473c)
 
-<a id="symbol-script-event-client-game-onrendermap-afterfog-4b89aa0547"></a>
-- [`symbol-script-event-client-game-onrendermap-afterfog-4b89aa0547`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-afterfog-4b89aa0547)
-
 <a id="symbol-script-event-client-game-onrendermap-afterlighting-29cf792667"></a>
 - [`symbol-script-event-client-game-onrendermap-afterlighting-29cf792667`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-afterlighting-29cf792667)
 
 <a id="symbol-script-event-client-game-onrendermap-aftersprites-90b6211c34"></a>
 - [`symbol-script-event-client-game-onrendermap-aftersprites-90b6211c34`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-aftersprites-90b6211c34)
-
-<a id="symbol-script-event-client-game-onrendermap-afterspritesandfog-7d07ecb18b"></a>
-- [`symbol-script-event-client-game-onrendermap-afterspritesandfog-7d07ecb18b`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-afterspritesandfog-7d07ecb18b)
 
 <a id="symbol-script-event-client-game-onrendermap-aftertiles-891e7500ec"></a>
 - [`symbol-script-event-client-game-onrendermap-aftertiles-891e7500ec`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-aftertiles-891e7500ec)
@@ -144,9 +141,6 @@ Continue with the [canonical reference](../../en/reference/script-api/events.md)
 
 <a id="symbol-script-event-client-game-onrendermap-beforeflushmap-63b392fff2"></a>
 - [`symbol-script-event-client-game-onrendermap-beforeflushmap-63b392fff2`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-beforeflushmap-63b392fff2)
-
-<a id="symbol-script-event-client-game-onrendermap-beforefog-7b96e2c24f"></a>
-- [`symbol-script-event-client-game-onrendermap-beforefog-7b96e2c24f`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-beforefog-7b96e2c24f)
 
 <a id="symbol-script-event-client-game-onrendermap-beforelighting-01a2c15e01"></a>
 - [`symbol-script-event-client-game-onrendermap-beforelighting-01a2c15e01`](../../en/reference/script-api/events.md#symbol-script-event-client-game-onrendermap-beforelighting-01a2c15e01)

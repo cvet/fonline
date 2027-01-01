@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/project/create-repository.html
 ---
 
 # Создание репозитория игры на FOnline
-<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"916a6cedb587d084fb42281ea8f5f23dfe70f46c5ea73aff36fb637d887da5f9"} -->
+<!-- docs-translation: {"document_id":"project-create-repository","locale":"ru","source_path":"Docs/en/how-to/project/create-repository.md","source_sha256":"fdeb7a2f1468b1a9f7ec5eb904dee5128ad2ea46e09714d51e1a78852a4a41bf"} -->
 Это руководство ведёт игровую команду от пустого каталога до репозитория,
 который конфигурируется, собирает ресурсы и проходит smoke-запуск на закреплённой
 ревизии движка. Здесь объясняется, чем владеет каждый корневой файл, как
@@ -313,6 +313,7 @@ FinalizeProjectGeneration()
 ```ini
 Common.GameName = My Game
 Common.GameVersion = $FILE{VERSION}
+Common.Languages = engl
 Common.ResourcesPath = Resources
 Common.PlatformBinariesPath = PlatformBinaries
 Common.CachePath = Cache
@@ -320,14 +321,16 @@ Common.CachePath = Cache
 Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
-Server.DbStorage = Memory
-Server.ProtoMapGridType = Dynamic
-Server.MapInstanceGridType = Dynamic
-
+ServerNetwork.PingPeriodMs = 10000
 ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
-Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
+
+DataBase.Storage = Memory
+
+Server.FrameTimePeriodUs = 1000
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
 
 [SubConfig]
 Name = Smoke
@@ -360,8 +363,9 @@ Bakers = Image Effect RawCopy
 
 Неупакованный сервер стартует с нулевыми настройками: значения по умолчанию из
 `Settings.inc` не применяются, поэтому конфигурация должна задавать каждую
-настройку, нужную запуску. У `Server.ProtoMapGridType` и
-`Server.MapInstanceGridType` нет допустимого нулевого значения. Любому серверу
+настройку, нужную запуску. У `ServerNetwork.PingPeriodMs` и
+`Server.FrameTimePeriodUs` нет допустимого нулевого значения: без них сервер не
+запускается. Любому серверу
 нужен и `ServerNetwork.ChannelSecretKey`: каждое соединение, включая внутри
 процесса, работает через защищённый канал, даже при
 `ServerNetwork.DisableNetworking = True`. Создайте временный локальный ключ до
@@ -709,7 +713,7 @@ Studio; при написании этого руководства он не д
 | `SetOption: <name> is not a declared option` или `<name> was removed` | Имя, переданное в `SetOption` или `SetOptionValues`, записано с опечаткой или снято с поддержки | Сверьте его со [справочником опций](../../reference/cmake/options.md); для снятого имени выполните замену из сообщения |
 | Опция, по-видимому, ни на что не влияет | Имя пришло из `-D`, preset или окружения, которые не проверяются, и записано с опечаткой или снято с поддержки | Сверьте его со [справочником опций](../../reference/cmake/options.md) |
 | `CopyTargetRuntimeToTarget: the Applications stage already copies <FO_DEV_NAME>_BakerLib next to <target>; remove the project-side copy` | `CMakeLists.txt` всё ещё сам копирует библиотеку сборщика ресурсов, как делали проекты для более ранней ревизии Engine | Удалите этот вызов и все остальные вызовы `CopyTargetRuntimeToTarget(... _BakerLib)`; см. [Перенос проекта, который сам копирует сборщик ресурсов](../build/embedding-project.md#перенос-проекта-который-сам-копирует-сборщик-ресурсов) |
-| Непакетированный клиент или сервер сообщает `Warning! <FO_DEV_NAME>_BakerLib not found. Resources may be out of date` или `Baker not found. Unable to bake resources` | Preset оставляет `FO_BUILD_BAKER` выключенным, или целевая платформа не собирает библиотеку сборщика ресурсов | Включите `FO_BUILD_BAKER` в preset и пересоберите цель приложения: она сначала собирает и копирует библиотеку |
+| Непакетированный клиент или сервер сообщает `<FO_DEV_NAME>_BakerLib not found, resources may be out of date` или `Baker not found. Unable to bake resources` | Preset оставляет `FO_BUILD_BAKER` выключенным, или целевая платформа не собирает библиотеку сборщика ресурсов | Включите `FO_BUILD_BAKER` в preset и пересоберите цель приложения: она сначала собирает и копирует библиотеку |
 | Сборка ресурсов падает на pointer-файлах или неожиданном тексте в бинарных файлах | Объекты LFS не были загружены | Загрузите объекты LFS до сборки ресурсов и проверьте фильтры в `.gitattributes` |
 | Массовые изменения окончаний строк в diff | Отсутствующий или поздно добавленный `.gitattributes` | Добавьте правила, выполните `git add --renormalize .`, просмотрите результат |
 

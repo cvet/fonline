@@ -393,6 +393,9 @@ auto ReadModelAnimationInfo(const FileSystem& resources, hash_resolver& hashes) 
             FO_VERIFY_AND_THROW(action_anims.size() == bounds_count && min_x.size() == bounds_count && min_y.size() == bounds_count && min_z.size() == bounds_count && max_x.size() == bounds_count && max_y.size() == bounds_count && max_z.size() == bounds_count, "Model animation bounds arrays have different sizes", MODEL_ANIMATION_INFO_FILE_NAME, section_name, bounds_count, action_anims.size(), min_x.size(), min_y.size(), min_z.size(), max_x.size(), max_y.size(), max_z.size());
             section_info.AnimationBounds.reserve(bounds_count);
 
+            // The records keep the order of the authored clips, while the maps below lose it
+            section_info.RestingAnimation = {static_cast<CritterStateAnim>(numeric_cast<uint16_t>(state_anims.front())), static_cast<CritterActionAnim>(numeric_cast<uint16_t>(action_anims.front()))};
+
             for (size_t i {0}; i < bounds_count; i++) {
                 CritterStateAnim state_anim {static_cast<CritterStateAnim>(numeric_cast<uint16_t>(state_anims[i]))};
                 CritterActionAnim action_anim {static_cast<CritterActionAnim>(numeric_cast<uint16_t>(action_anims[i]))};

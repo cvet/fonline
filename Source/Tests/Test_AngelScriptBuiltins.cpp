@@ -2501,14 +2501,14 @@ namespace ScriptBuiltins
 
         // Scalar settings of every kind are readable; none of them is writable, so the surface carries
         // getters only and a script cannot change a configured value behind the configuration's back
-        int volume = Settings.Audio.SoundVolume;
-        if (volume < 0) return -4;
+        int maxPlayers = Settings.ServerNetwork.MaxPlayers;
+        if (maxPlayers < 0) return -4;
 
-        string proxy = Settings.ClientNetwork.ProxyHost;
-        if (proxy != proxy) return -5;
+        string certificate = Settings.ServerNetwork.WssCertificatePath;
+        if (certificate != certificate) return -5;
 
-        bool useUdp = Settings.ClientNetwork.UseUdp;
-        if (useUdp && !useUdp) return -6;
+        bool enableUdp = Settings.ServerNetwork.EnableUdp;
+        if (enableUdp && !enableUdp) return -6;
 
         // Vector settings are exposed as arrays
         array<string> secretTokens = Settings.Common.SecretSettingTokens;

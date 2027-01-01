@@ -2433,7 +2433,7 @@ options:
 <a id="entry-helper-cli-move-sync-analysis-d49c9c73db"></a>
 ## Movement synchronization trace analysis
 
-Merge Network.MoveSyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports.
+Merge Movement.SyncTrace MOVESYNC log lines into per-scenario divergence, lag and correction reports.
 
 - Stable ID: `helper-cli.move-sync-analysis`
 - Program: `move_sync_analysis.py`
@@ -2463,7 +2463,7 @@ Merge Network.MoveSyncTrace MOVESYNC log lines into per-scenario divergence, lag
 usage: move_sync_analysis.py [-h] --geometry {hexagonal,square} [--clock {t,st}] [--actor ACTOR] [--settle-ms SETTLE_MS] [--extra-side EXTRA_SIDE] [--timeline TIMELINE] [--json JSON] [--markdown MARKDOWN] [--require-converged]
                              logs [logs ...]
 
-Analyse MOVESYNC movement synchronization traces written with Network.MoveSyncTrace.
+Analyse MOVESYNC movement synchronization traces written with Movement.SyncTrace.
 
 positional arguments:
   logs                  log files holding MOVESYNC lines (server and clients)
@@ -2501,8 +2501,8 @@ Check raw .fotxt files for parse errors, keys repeated across files, duplicate v
 | Stable ID | Argument | Kind | Required | Values | Choices | Default | Description |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | <a id="entry-helper-cli-check-text-packs-argument-roots-627d26f42e"></a><code>helper-cli.check-text-packs.argument.roots</code> | <code>roots</code> | <code>positional</code> | yes | <code>+</code> | - | - | text directories to scan recursively; each root is checked as one resource-pack input |
-| <a id="entry-helper-cli-check-text-packs-argument-languages-7d3cd02ab0"></a><code>helper-cli.check-text-packs.argument.languages</code> | <code>--languages</code> | <code>option</code> | no | <code>1</code> | - | - | ordered Baking.BakeLanguages declarations, such as 'engl russ' |
-| <a id="entry-helper-cli-check-text-packs-argument-config-f8719d6287"></a><code>helper-cli.check-text-packs.argument.config</code> | <code>--config</code> | <code>option</code> | no | <code>1</code> | - | - | main .fomain config whose Baking.BakeLanguages is read |
+| <a id="entry-helper-cli-check-text-packs-argument-languages-7d3cd02ab0"></a><code>helper-cli.check-text-packs.argument.languages</code> | <code>--languages</code> | <code>option</code> | no | <code>1</code> | - | - | ordered Common.Languages declarations, such as 'engl russ' |
+| <a id="entry-helper-cli-check-text-packs-argument-config-f8719d6287"></a><code>helper-cli.check-text-packs.argument.config</code> | <code>--config</code> | <code>option</code> | no | <code>1</code> | - | - | main .fomain config whose Common.Languages is read |
 | <a id="entry-helper-cli-check-text-packs-argument-sub-config-8bcca85937"></a><code>helper-cli.check-text-packs.argument.sub_config</code> | <code>--sub-config</code> | <code>option</code> | no | <code>1</code> | - | - | sub-config applied over the main config section (with --config) |
 | <a id="entry-helper-cli-check-text-packs-argument-script-b9d05d8ff5"></a><code>helper-cli.check-text-packs.argument.script</code> | <code>--script</code> | <code>option</code> | no | <code>1</code> | - | - | letter scripts a language allows, such as engl=latin (repeatable) |
 | <a id="entry-helper-cli-check-text-packs-argument-ignore-pattern-97a578746d"></a><code>helper-cli.check-text-packs.argument.ignore_pattern</code> | <code>--ignore-pattern</code> | <code>option</code> | no | <code>1</code> | - | - | text removed before the script check, such as project placeholders (repeatable) |
@@ -2527,8 +2527,8 @@ positional arguments:
 options:
   -h, --help            show this help message and exit
   --languages LANGUAGES
-                        ordered Baking.BakeLanguages declarations, such as 'engl russ'
-  --config CONFIG       main .fomain config whose Baking.BakeLanguages is read
+                        ordered Common.Languages declarations, such as 'engl russ'
+  --config CONFIG       main .fomain config whose Common.Languages is read
   --sub-config SUB_CONFIG
                         sub-config applied over the main config section (with --config)
   --script LANGUAGE=SCRIPTS

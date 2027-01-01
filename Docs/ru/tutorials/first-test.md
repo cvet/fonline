@@ -5,7 +5,7 @@ locale: ru
 document_id: first-test-tutorial
 permalink: /Docs/ru/tutorials/first-test.html
 ---
-<!-- docs-translation: {"document_id":"first-test-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-test.md","source_sha256":"f1590c0597eaeed8f9a022c8a00033115a1f1f04d4dc64f11bf10f0357eeeb3c"} -->
+<!-- docs-translation: {"document_id":"first-test-tutorial","locale":"ru","source_path":"Docs/en/tutorials/first-test.md","source_sha256":"a2d78e7d6e3246429062d0a8499b68277a661279756d195a99f7f15fd0490a99"} -->
 # Первый автоматизированный тест
 
 Научите сервер обнаруживать отсутствие прототипа предмета и найдите ошибку в
@@ -101,7 +101,7 @@ verify(Game.CheckProtoItem(BeaconPid), "Tutorial beacon prototype is missing");
 существа после серверного изменения, независимо от `SupplyCollected(count)`.
 
 Для [проверки сохранения при перезапуске](../how-to/mechanics/persistent-state.md)
-измените и хранилище, и создание мира. В примере задано `Server.DbStorage = Memory`.
+измените и хранилище, и создание мира. В примере задано `DataBase.Storage = Memory`.
 Каждый вызов `EnterWorld` создаёт новую запись игрока и новое существо
 во временной локации. Аргумент `true` в `Game.CreateCritter(PlayerPid, true)`
 означает, что существом может управлять игрок. Для сохранения свойства

@@ -786,7 +786,7 @@ def test_nearest_level_along_fallback_chain_covers_bound_raw_entries():
 def test_fallback_chain():
     languages = ff.parse_bake_languages(['russ', 'engl', 'ru18:russ', 'en18:engl'])
     assert [languages.fallback_chain(language) for language in languages.languages] == [[], ['russ'], ['russ'], ['engl', 'russ']]
-    with pytest.raises(ff.FormatError, match='absent from BakeLanguages'):
+    with pytest.raises(ff.FormatError, match='absent from Common.Languages'):
         languages.fallback_chain('span')
 
 
@@ -1002,7 +1002,7 @@ def test_bake_text_packs_merge_files_by_key():
 
 def test_golden_text_packs():
     config = ff.load_project_config(PROJECT / 'Golden.fomain')
-    languages = ff.parse_bake_languages(config.setting_list('Baking.BakeLanguages'))
+    languages = ff.parse_bake_languages(config.setting_list('Common.Languages'))
     text_files = ff.project_text_baker_packs(config)
 
     assert all(text_file.issues == [] for text_file in text_files)
@@ -1150,7 +1150,7 @@ def test_defaults_match_generated_models():
     assert ff.split_list(ff.ENGINE_SETTING_DEFAULTS['Baking.ProtoFileExtensions']) == prototype_model['file_selection']['engine_defaults']
     assert prototype_model['file_selection']['nested_sections_skipped'] is True
     assert ff.split_list(ff.ENGINE_SETTING_DEFAULTS['Baking.ProtoTextPacks']) == text_model['setting_defaults']['Baking.ProtoTextPacks']
-    assert ff.split_list(ff.ENGINE_SETTING_DEFAULTS['Baking.BakeLanguages']) == text_model['setting_defaults']['Baking.BakeLanguages']
+    assert ff.split_list(ff.ENGINE_SETTING_DEFAULTS['Common.Languages']) == text_model['setting_defaults']['Common.Languages']
     assert {entry['name'] for entry in prototype_model['entity_types']} == set(ff.DEFAULT_PROTO_TEXT_PACKS)
 
 

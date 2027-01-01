@@ -3,7 +3,7 @@ permalink: /Examples/MinimalProject/README.ru.html
 locale: ru
 document_id: minimal-project-readme
 ---
-<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"c437703a86a1786f653cb6375f5a379318125ebc7f9606ae803982fc4bc54e29"} -->
+<!-- docs-translation: {"document_id":"minimal-project-readme","locale":"ru","source_path":"Examples/MinimalProject/README.md","source_sha256":"3a9dac35d4d37d9e905403cb942d1e137fc5e96c666a5a06841e5f6fbb5839cd"} -->
 # Минимальный проект FOnline
 
 Пример запускает сервер, вызывает нативный метод из AngelScript и завершает
@@ -70,8 +70,8 @@ starter_smoke_passed
 
 У неупакованного сервера начальные значения настроек нулевые. Значения из
 `Settings.inc` автоматически не применяются. Поэтому `FOnlineStarter.fomain`
-явно задаёт `Server.ProtoMapGridType` и `Server.MapInstanceGridType`, для
-которых ноль недопустим. Для защищённого канала, в том числе внутри процесса,
+явно задаёт `Server.FrameTimePeriodUs` и `ServerNetwork.PingPeriodMs`,
+для которых ноль недопустим. Для защищённого канала, в том числе внутри процесса,
 серверу нужен `ServerNetwork.ChannelSecretKey`. Это требование действует
 и в `StarterSmoke` при `ServerNetwork.DisableNetworking = True`.
 

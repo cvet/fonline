@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/agent-protocol.html
 ---
 
 # Agent Protocol
-<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"25cc86a5f760b81b4dd3efcfe9832bae960cd2f8aa5c1bc2e154cf9d1ee497c5"} -->
+<!-- docs-translation: {"document_id":"agent-protocol-guide","locale":"ru","source_path":"Docs/en/how-to/agent-protocol.md","source_sha256":"d47baa130e702e78a2f25c197f2a5ab18d7245a65acde541a95a3b98d7e3504e"} -->
 FOnline Agent Protocol позволяет инструментам разработки, автоматизированному QA,
 ИИ-агентам и средствам эксплуатации наблюдать за работающим приложением и
 управлять им. Каждая роль приложения, включённая сборкой, несёт принадлежащий
@@ -73,7 +73,7 @@ FOnline Agent Protocol позволяет инструментам разраб�
 3. Выберите способ обнаружения. `Agent.Port = 0` выбирает свободный порт; задайте
    `Agent.EndpointDir`, чтобы host записал `<role>-<pid>.json` со своим адресом и
    идентичностью. Встроенные клиенты сервера записывают `client-<pid>-<index>.json`;
-   при фиксированном порте каждый слушает `Agent.Port + index * Agent.PortStride`.
+   при фиксированном порте каждый слушает `Agent.Port + index`.
 4. Для всего, что выходит за loopback, добавьте записи `Agent.Tokens` вида
    `label:scope,scope:secret` и храните секрет в `$TARGET_ENV{NAME}` или
    `$TARGET_FILE{path}`. Сузьте runtime-ограничение через `Agent.Scopes` и на
@@ -138,7 +138,7 @@ Tool объявляет, где он выполняется: `immediate` в по
 
 `events/read` возвращает события после `afterSeq` по возрастанию. Темы совпадают
 точно или как префикс с точкой, поэтому `operation` совпадает с
-`operation.progress`. Журнал хранит новейшие `Agent.MaxEvents` событий; `oldestSeq`
+`operation.progress`. Журнал хранит новейшие 2048 событий; `oldestSeq`
 сообщает читателю, что он пропустил, а изменившийся `instanceId` означает
 перезапуск приложения, после которого курсоры начинаются заново.
 

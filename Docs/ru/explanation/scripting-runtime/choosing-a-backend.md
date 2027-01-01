@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/scripting-runtime/choosing-a-backend.html
 ---
 
 # Выбор backend для скриптов
-<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"a31c6ff4bf537cd92d331d0803ea516c324804266d19b2cc7e908345788cc63c"} -->
+<!-- docs-translation: {"document_id":"choosing-a-script-backend","locale":"ru","source_path":"Docs/en/explanation/scripting-runtime/choosing-a-backend.md","source_sha256":"b0c8aeffcc2495f32d28efd4ef4b73e927c643a68980f7df1208f6d28d7ebfbe"} -->
 Встраивающий игровой проект выбирает backend игровых скриптов при настройке
 сборки. Два из них — полноценные языковые backend: AngelScript (модули `.fos`) и
 Managed C# (модули `.cs` на встроенном Mono). Третий, Native C++ (модули C++20,
@@ -81,9 +81,9 @@ Managed C# (модули `.cs` на встроенном Mono). Третий, Na
 | Опция CMake | `FO_ANGELSCRIPT_SCRIPTING` | `FO_MANAGED_SCRIPTING` | `FO_NATIVE_SCRIPTING` |
 | Исходные файлы | модули проекта `.fos` | файлы `.cs` верхнего уровня проекта плюс `CoreScripts` движка | файлы проекта `.cppm` и `.ixx` |
 | Дополнительное приложение сборки | `<DevName>_ASCompiler`, собирается при включённой `FO_BUILD_ASCOMPILER`; конфигурация завершается ошибкой, если эта опция включена без AngelScript | `<DevName>_ManagedScriptBaker`, собирается вместе с библиотекой baker (`FO_BUILD_BAKER`, `FO_BUILD_MAPPER`, `FO_BUILD_ASCOMPILER` или `FO_UNIT_TESTS`) | нет; библиотеки собирает baker |
-| Дополнения к сборочному хосту | нет, кроме обычного C++ toolchain | .NET SDK, способный запустить `ManagedScript.MsBuild` (по умолчанию `dotnet msbuild`) для `ManagedScript.TargetFramework` (по умолчанию `net10.0`), и сборка среды выполнения Mono, описанная ниже | CMake 3.28 или новее и компилятор со сканированием модулей C++; нужен Ninja, если сборку не ведёт Visual Studio с MSVC ([toolchain](../../how-to/scripting/native-cpp.md#toolchain)). Вместо этого можно взять готовые библиотеки |
+| Дополнения к сборочному хосту | нет, кроме обычного C++ toolchain | .NET SDK, способный запустить `ManagedScript.MsBuild` (по умолчанию `dotnet msbuild`) для `net10.0`, и сборка среды выполнения Mono, описанная ниже | CMake 3.28 или новее и компилятор со сканированием модулей C++; нужен Ninja, если сборку не ведёт Visual Studio с MSVC ([toolchain](../../how-to/scripting/native-cpp.md#toolchain)). Вместо этого можно взять готовые библиотеки |
 | Baker пакета ресурсов | `Bakers = AngelScript` | `Bakers = Managed` | `Bakers = NativeScript` |
-| Настройки проекта | группа `AngelScript.*` | группа `ManagedScript.*` | группа `NativeScript.*` |
+| Настройки проекта, кроме общей группы `Script.*` | группа `AngelScript.*` | группа `ManagedScript.*` | группа `NativeScript.*` |
 | Артефакт компиляции | запечённый байткод AngelScript | сборки по ролям (`<Pack>.Server.dll`, `<Pack>.Client.dll`, `<Pack>.Mapper.dll`) плюс runtime payload | библиотека на каждую роль и цель |
 | Быстрая проверка компиляции | `CompileAngelScript` | `CompileManagedScripts` | нет; модули компилирует `BakeResources` |
 
@@ -164,9 +164,7 @@ ServerOnly = True
 анализатора из руководства по конфигурации проекта:
 
 ```ini
-ManagedScript.Assemblies = MyGame
 ManagedScript.ProjectName = MyGame
-ManagedScript.TargetFramework = net10.0
 ManagedScript.MsBuild = dotnet msbuild
 ManagedScript.Dirs = Engine/Source/Scripting/Managed/CoreScripts Scripts
 ManagedScript.Analyzers = Engine/Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj
@@ -274,7 +272,7 @@ C#](../../how-to/scripting/managed-csharp.md#миграция-с-angelscript). �
 
 ## Контрольный список настройки: Managed C#
 
-1. Установите .NET SDK, собирающий `ManagedScript.TargetFramework`, и закрепите
+1. Установите .NET SDK, который собирает `net10.0`, и закрепите
    его в проекте, чтобы все машины и CI-раннеры использовали один и тот же.
 2. Задайте `FO_MANAGED_SCRIPTING ON` и `FO_ANGELSCRIPT_SCRIPTING OFF`; включите
    baker или другую опцию, собирающую библиотеку baker.

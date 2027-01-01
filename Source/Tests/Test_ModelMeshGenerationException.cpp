@@ -382,7 +382,7 @@ TEST_CASE("ModelMeshGenerationSharesOnlyExactPoseBindingsWithinDrawLimits", "[mo
 
     auto resources {MakeGraphProbeModelResources(layout)};
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     GraphProbeRender render {&client->SprMngr.GetRender()};
@@ -493,7 +493,7 @@ TEST_CASE("ModelMeshGenerationFailureDiscardsPartialDrawsAndAllowsRetry", "[mode
 
     auto resources {MakeGraphProbeModelResources(layout)};
     auto settings {MakeClientTestSettings()};
-    BakerTests::OverrideSetting(settings.Render.ModelProjFactor, 32.0f);
+    BakerTests::OverrideSetting(settings.Geometry.WorldUnitPixels, 32.0f);
     auto client {MakeClientEngine(settings, MakeClientTestResources(std::move(resources)))};
     auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
     GraphProbeRender render {&client->SprMngr.GetRender()};

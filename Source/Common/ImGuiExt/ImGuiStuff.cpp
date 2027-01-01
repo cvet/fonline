@@ -54,6 +54,24 @@ void ImGuiExt::Init()
     ImGui::GetCurrentContext()->ErrorCallback = &ImGuiLogError;
 }
 
+void ImGuiExt::ApplyColorStyle(std::string_view color_style)
+{
+    FO_TRACE_ZONE(Gui);
+
+    if (color_style.empty() || color_style == "Light") {
+        ImGui::StyleColorsLight();
+    }
+    else if (color_style == "Classic") {
+        ImGui::StyleColorsClassic();
+    }
+    else if (color_style == "Dark") {
+        ImGui::StyleColorsDark();
+    }
+    else {
+        throw SettingsException("Unknown ImGui color style; expected Light, Classic or Dark", SettingNames::Render_ImGuiColorStyle, color_style);
+    }
+}
+
 static void ImGuiOpaqueTexturesBeginMarker(const ImDrawList* draw_list, const ImDrawCmd* cmd)
 {
     ignore_unused(draw_list);

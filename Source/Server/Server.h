@@ -232,7 +232,7 @@ public:
     void ChangeCritterMovingSpeed(ptr<Critter> cr, uint16_t speed);
     // A player has come to see the critter, so what is left of its walk goes ahead of unseen work
     void MarkCritterMovementObserved(ptr<const Critter> cr);
-    // Writes one server-side MOVESYNC line. Call sites test Network.MoveSyncTrace first, so a disabled trace
+    // Writes one server-side MOVESYNC line. Call sites test Movement.SyncTrace first, so a disabled trace
     // formats nothing on the movement hot path
     void TraceMoveSync(string_view event, string_view details);
 
@@ -368,7 +368,6 @@ public:
 
     DataBase DbStorage {};
     const hstring GameCollectionName {Hashes.to_hashed_string("Game")};
-    const hstring HistoryCollectionName {Hashes.to_hashed_string("History")};
     const hstring PlayersCollectionName {Hashes.to_hashed_string("Players")};
     const hstring CrittersCollectionName {Hashes.to_hashed_string("Critters")};
 
@@ -488,7 +487,6 @@ private:
     void OnSendLocationValue(ptr<Entity> entity, ptr<const Property> prop);
     void OnSendCustomEntityValue(ptr<Entity> entity, ptr<const Property> prop);
 
-    void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemHidden(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemRecacheHex(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetItemFootprint(ptr<Entity> entity, ptr<const Property> prop);
@@ -496,7 +494,8 @@ private:
     static auto MakePlayerMovementAuthority(ptr<Player> player, ptr<Critter> cr, ptr<Map> map) -> PlayerMovementAuthority;
     static auto IsPlayerMovementAuthorityCurrent(PlayerMovementAuthority& authority) -> bool;
     auto CheckPlayerMovementAuthority(PlayerMovementAuthority& authority) -> bool;
-    void ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, const function<bool()>& validate_authority);
+    // Makes every step due by then, or a single one of them. Returns whether the critter has gone on and steps may be left
+    auto ProcessCritterMovingBySteps(ptr<Critter> cr, ptr<Map> map, nanotime until_time, bool single_step, const function<bool()>& validate_authority) -> bool;
     void RefusePlayerMovement(ptr<Player> player, ptr<Critter> cr);
     void RefuseUnauthorizedOrder(PlayerMovementAuthority& authority);
     auto TurnCritterByPlayer(string_view request_name, PlayerMovementAuthority& authority, mdir dir) -> bool;

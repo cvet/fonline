@@ -50,7 +50,7 @@ A character needs state of its own: a counter, a first-seen time, a flag that a 
 | `script.method.server.Game.UnloadCritter` | server | Removes a live critter; with `Game.LoadCritter` it replays a restore in one process |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | server | `Critter Game.LoadCritter(ident crId, bool forPlayer, Map map)` restores a stored critter onto its map |
 | `script.method.server.Game.GetLocations#8eb7a49e747de27a` | server | Finds the saved location after the restart |
-| `setting.server.Server.DbStorage` | server setting | `Memory` for in-process tests, `JSON <directory>` for the restart |
+| `setting.server.DataBase.Storage` | server setting | `Memory` for in-process tests, `JSON <directory>` for the restart |
 
 The `///@ Property` lines are project metadata, and `[[ModuleInit]]`, `[[Event]]`, `Game.OnCritterInit.Subscribe`, `Entity.Id` and `ZERO_SYNCTIME` are backend built-ins; neither is in the API model. There is no save event: a persistent property of a persistent entity is queued for the database when its value changes (`ServerEngine::OnSaveEntityValue` in `Source/Server/Server.cpp`). `Game.OnCritterPreLoad` exists, but it is the [migration hook for persisted critters](../scripting/lifecycle-and-concurrency.md#persistence-preload-boundary), not a place for gameplay initialization.
 
@@ -162,7 +162,7 @@ A removed property keeps a permanent `Remove` tombstone, and a type change is a 
 
 ## Pitfalls and anti-patterns
 
-- A memory database proves nothing about a restart. With `Server.DbStorage = Memory` records live as long as the process; only a second process on the same `JSON <directory>` or database proves persistence, as [Test a migration](../project/data-migrations.md#test-a-migration) says for any persisted change.
+- A memory database proves nothing about a restart. With `DataBase.Storage = Memory` records live as long as the process; only a second process on the same `JSON <directory>` or database proves persistence, as [Test a migration](../project/data-migrations.md#test-a-migration) says for any persisted change.
 - A temporary critter that never becomes persistent loses its counter. The test `new_critter_is_temporary_until_made_persistent` checks the transition on a temporary map. For a counter whose prototype default changes, [test an omitted key as well as an explicit zero](../../explanation/persistence/index.md#why-changing-a-prototype-can-change-an-old-save).
 - Leaving a persistent map can delete the record. `Map::RemoveCritter` drops inherited persistence, even if the next map will create a fresh record. Use `MakePersistent(true)` if the critter needs its own record across moves. `Game.UnloadCritter` makes inherited persistence explicit before removal, and `Game.LoadCritter` requests it explicitly. To let the current map decide again, see [releasing explicit critter persistence](../../explanation/entity-and-property-model/index.md#releasing-explicit-critter-persistence).
 - With `FO_PERSISTENT_CRITTER_POSITION=OFF` the server never stores critter `Hex`, `HexOffset`, `Elevation` and `Dir` and ignores such stored keys on load: their `CritterPosition` tag in `Source/Common/EntityProperties.h` becomes the `NoDataBase` property flag, which only the database documents honour. Movement then writes nothing to the database, but a critter restored with a persistent map loads at the default position. Choose this only when maps are recreated rather than restored, and place a loaded critter explicitly.
@@ -172,7 +172,7 @@ A removed property keeps a permanent `Remove` tombstone, and a type change is a 
 
 ## Test route
 
-The sub-configs select the database. In-process tests use memory; the restart pair uses a JSON directory that the runner replaces with its own through `-Server.DbStorage`:
+The sub-configs select the database. In-process tests use memory; the restart pair uses a JSON directory that the runner replaces with its own through `-DataBase.Storage`:
 
 ```ini
 # In-process recipe tests on an in-memory database
@@ -180,14 +180,14 @@ The sub-configs select the database. In-process tests use memory; the restart pa
 Name = RecipeTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 
-# Two-phase restart tests; the runner passes its own JSON directory with -Server.DbStorage
+# Two-phase restart tests; the runner passes its own JSON directory with -DataBase.Storage
 [SubConfig]
 Name = RecipeRestart
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = JSON RecipeRestartDb
+DataBase.Storage = JSON RecipeRestartDb
 ```
 
 Phase 1 requires an empty database, creates the critter, records three visits, makes the location persistent and checks `cr.IsPersistent()`. Phase 2 is a new server process on the same directory. It reads what the world restore brought back and counts the hooks:
@@ -223,8 +223,8 @@ Run every sandbox scenario from `Examples/MechanicsSandbox` with `python validat
 For a manual restart, [run the sandbox](index.md#run-the-sandbox) once to create the bake and local test keys. Run these PowerShell commands from its build directory, replacing `<sandbox>` with the sandbox root and `<restart-directory>` with a separate empty test directory. Wait for phase 1 to pass and exit. **Keep the files it wrote** and run phase 2 against that same directory. On Linux the server executable is `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`.
 
 ```powershell
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_write."
-& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -Server.DbStorage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_verify."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -DataBase.Storage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_write."
+& ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeRestart -DataBase.Storage "JSON <restart-directory>" -Testing.Filter "persistent_state_restart_verify."
 ```
 
 ## Managed C#

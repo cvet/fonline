@@ -23,11 +23,11 @@ logs.
 
 Keep signing material outside staged artifacts. Hand native signing through
 `Packaging.CodeSigningHook`, whose project-owned process reads credentials from
-its protected environment. The current Android packager has no host-only secret
-input: it reads passwords from baked target config before copying them into
-`FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD` for
-Gradle. Do not put production passwords into that config; use a project-owned
-protected signing stage until a dedicated handoff exists. After exposure, contain access, revoke the affected credential,
+its protected environment. Give the Android packager its signing passwords as
+`$TARGET_ENV{NAME}`: it resolves them on the packaging host and hands them to
+Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and
+`FO_ANDROID_RELEASE_KEY_PASSWORD`, and no baked profile carries them. Do not
+write a password itself into the config. After exposure, contain access, revoke the affected credential,
 rotate replacements, rebuild or redeploy affected artifacts, and audit use.
 Rewriting git history is cleanup, not revocation.
 
@@ -39,7 +39,7 @@ Protect at least these asset classes:
 
 | Asset | Typical exposure paths | Owner |
 |---|---|---|
-| Runtime credentials | tracked config, baked internal config, process arguments, logs, crash reports, settings UI, memory | embedding project and deployment operator |
+| Runtime credentials | tracked config, baked internal config, process arguments, logs, crash reports, memory | embedding project and deployment operator |
 | Signing credentials | CI variables, local environment, keystore/certificate files, signing-provider session, build logs | release operator |
 | Release integrity | compromised runner, altered binary after signing, mutable artifact, unverified updater payload | project release pipeline |
 | Player and operational data | database credentials, backups, support exports, telemetry payloads | project operations |
@@ -58,12 +58,12 @@ The Engine provides substitution mechanics, one narrow log-masking rule, package
 | literal | config parse | copied as the value | public, non-sensitive configuration only |
 | `$ENV{NAME}` | process reading the authored config | resolves on the baking host, so the concrete value can enter baked config | non-secret build input that is intended to be embedded |
 | `$FILE{path}` | process reading the authored config; relative to the owning config directory | reads on the baking host, so file contents can enter baked config | non-secret generated metadata such as a version |
-| `$TARGET_ENV{NAME}` | target application runtime | remains a directive while baking | runtime secret that must not be baked |
-| `$TARGET_FILE{path}` | target application runtime | remains a directive while baking | protected target-host file whose contents are needed at runtime |
+| `$TARGET_ENV{NAME}` | target application runtime; the packaging host for the settings of the packager | remains a directive while baking | runtime or signing secret that must not be baked |
+| `$TARGET_FILE{path}` | the same as `$TARGET_ENV{NAME}` | remains a directive while baking | protected file of that host whose contents are needed there |
 
 For runtime credentials, prefer `$TARGET_ENV{...}`. Use `$TARGET_FILE{...}` only when the deployment owns the file path and permissions. An absolute path is read as written. A relative path in an authored config resolves from that config's directory; in a config baked into a packaged application it resolves from the directory of the application's executable, the package root, so a Windows service or Linux daemon reads the same file whatever its working directory is. A relative path given on the command line resolves from the working directory.
 
-Do not assume the packager resolves target directives. Android packaging reads the already baked effective target config; a retained `$TARGET_ENV{...}` value is still a directive string, not a package-host secret lookup. Windows signing reads `Packaging.CodeSigningHook` as a path from the project config and likewise has no target-directive resolver. Keep package credentials out of both authored and baked config.
+The packager reads its settings from the project config with the selected sub-config, not from a baked profile. The packaging host is the target of these values, so it resolves all four forms there; a relative file path starts from the directory of the main config. An unset variable or a missing file stops the package. `ConfigBaker` writes no `Packaging.*` and no `Android.*` value into any profile. Use `$TARGET_ENV{...}` for package credentials: with `$ENV{...}` every bake would read the variable as well.
 
 ```ini
 # Values, paths, and aliases below are examples of variable names, not credentials.
@@ -77,26 +77,24 @@ Android.KeyPassword = $TARGET_ENV{MYGAME_ANDROID_KEY_PASSWORD}
 Packaging.CodeSigningHook = Tools/SignWindowsArtifacts
 ```
 
-The Android lines above illustrate runtime-directive syntax only; the current packager does not resolve them for signing. The Windows hook path is non-secret. Its executable obtains credentials from a protected environment that Engine does not inspect.
+The application resolves the first line, the packager the Android lines. The Windows hook path is non-secret. Its executable obtains credentials from a protected environment that Engine does not inspect.
 
-Do not pass a secret as a command-line setting. `Common.SecretSettingTokens` masks matching values only in `ApplyCommandLine()`'s `Set <name> to <value>` log line. The raw argument can still be visible in shell history, process inspection, `Common.CommandLine`, `Common.CommandLineArgs`, a debugger, or a crash dump.
+Do not pass a secret as a command-line setting. `Common.SecretSettingTokens` masks the value in the `Set <name> to <value>` log line of `ApplyCommandLine()`, not the argument itself. The raw argument can still be visible in shell history, process inspection, `GlobalSettings::GetCommandLineArgs()`, a debugger, or a crash dump.
 
 ## Understand redaction limits
 
-The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password`, `apikey`, and `dbstorage`. `Server.DbStorage` and `ServerNetwork.UpdateManifestSigningKey` command-line override logs are always masked, even when a project replaces that list: Mongo connection values may contain credentials, and the signing key holds a private seed. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
+The default `Common.SecretSettingTokens` entries are case-insensitive name substrings: `secret`, `token`, `password` and `apikey`. `DataBase.Storage` and `ServerNetwork.UpdateManifestSigningKey` are always masked, even when a project replaces that list: Mongo connection values may contain credentials, and the signing key holds a private seed. Extend the list for project names such as `dsn`, but treat this as defense in depth only.
 
-The Engine does **not** infer a credential type, encrypt settings, zero memory, rotate values, or guarantee redaction outside that one command-line override log. In particular:
+The Engine does **not** infer a credential type, encrypt settings, zero memory, rotate values, or guarantee redaction outside two places: the command-line override log and the agent host, which masks the same names in `settings` answers, audit records and entity properties. In particular:
 
 - config values are ordinary strings after resolution;
 - `GlobalSettings::Save()` emits applied values in baking mode;
-- `ConfigBaker` writes applicable values into side-specific internal configs;
+- `ConfigBaker` writes the values of every group but `Packaging` and `Android` into side-specific internal configs;
   game settings named by `Baking.BootstrapGameSettings` also enter the smaller
   profile that the packager embeds into executables and runtime libraries;
-- `GlobalSettings::Draw()` renders registered setting values;
-- project code, third-party libraries, crash handlers, CI shells, and signing tools can log their own inputs;
-- a custom setting reported as unknown during baking is logged with its current value.
+- project code, third-party libraries, crash handlers, CI shells, and signing tools can log their own inputs.
 
-Therefore, target-time directives are the default for runtime secrets, production logs and crash attachments require an independent redaction review, and settings/debug UI must not be exposed to untrusted operators. Never test redaction with a real credential. Use a unique synthetic canary in an isolated lane, then delete the lane's logs and artifacts.
+Therefore, target-time directives are the default for runtime secrets, production logs and crash attachments require an independent redaction review, and debug UI must not be exposed to untrusted operators. Never test redaction with a real credential. Use a unique synthetic canary in an isolated lane, then delete the lane's logs and artifacts.
 
 ## Package and sign without copying credentials
 
@@ -104,13 +102,13 @@ Therefore, target-time directives are the default for runtime secrets, productio
 
 `Packaging.CodeSigningHook` names a project-owned executable. The packager calls it as `<hook> <absolute-binary-path>` after binary patching and before archive or MSI production. No signing credential is passed as a command-line argument by the Engine. The hook obtains its provider session or credentials from the protected packaging-host environment and must fail nonzero when signing or signature verification fails.
 
-The hook path itself must be a directly usable non-secret path; the packager does not resolve `$TARGET_ENV{...}` there. Keep the executable outside untrusted workspace writes, pin or hash it, restrict who can replace it, and have it verify the final signature and timestamp. The current Engine hook signs staged `.exe` and `.dll` files; signing the enclosing installer or publication metadata remains project-owned.
+The hook path is not a secret. It is relative to the main config, and like every setting of the packager it may be a reference. Keep the executable outside untrusted workspace writes, pin or hash it, restrict who can replace it, and have it verify the final signature and timestamp. The current Engine hook signs staged `.exe` and `.dll` files; signing the enclosing installer or publication metadata remains project-owned.
 
 ### Android
 
-Android release packaging reads `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` from the baked effective target config. The complete tuple is required when any member is set. `package.py` then passes the two password strings to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD`; the generated `build.gradle` reads those environment variables instead of containing the passwords.
+Android release packaging reads `Android.Keystore`, `Android.KeystorePassword`, `Android.KeyAlias`, and `Android.KeyPassword` from the project config with the selected sub-config and resolves their references on the packaging host. The complete tuple is required when any member is set. `package.py` then passes the two password strings to Gradle through `FO_ANDROID_RELEASE_STORE_PASSWORD` and `FO_ANDROID_RELEASE_KEY_PASSWORD`; the generated `build.gradle` reads those environment variables instead of containing the passwords.
 
-That Gradle handoff prevents password substitution into `build.gradle`, but it does not make the input host-only: a concrete password has already passed through baked config, while a `$TARGET_ENV{...}` directive is not resolved. The current Engine therefore does not provide a production-safe Android signing-secret boundary. Leave the tuple empty for development output or use a protected project-owned Android signing stage whose credentials never enter authored or baked Engine config.
+Baked profiles hold no `Android.*` value, so the passwords reach neither `Baking/Metadata` nor a package. Write them as `$TARGET_ENV{...}` and set the variables only in the protected step that packages the release. Leave the tuple empty for development output.
 
 The keystore path and key alias are patched into the generated project and are not treated as passwords. Protect the keystore itself, the generated Gradle tree, `GRADLE_USER_HOME`, process memory, and worker logs. An APK produced through the debug-key fallback is a development artifact, not a production release.
 
@@ -179,11 +177,11 @@ Then qualify the affected project lane with non-production credentials:
 1. inspect the authored `.fomain` and selected sub-config for literals;
 2. bake and verify that runtime secrets remain `$TARGET_*` directives in `Baking/Metadata`, and that package credentials are absent;
 3. package a development artifact and inspect the generated tree, raw package, archives, logs, and manifest;
-4. verify the Windows signing hook obtains credentials from its own protected environment, or verify the project-owned Android signing stage without placing secrets in Engine config;
+4. verify that the Windows signing hook and the Android signing references take their credentials from the protected environment of the packaging step;
 5. install or deploy, start the packaged application, and exercise updater/network behavior;
 6. revoke or delete the synthetic credentials and purge the isolated evidence according to test policy.
 
-Passing Engine tests proves runtime substitution and the current packager boundaries, including the Android host-only handoff gap. It does not prove a provider account, runner, secret manager, application log, database, distribution store, or incident process is secure.
+Passing Engine tests proves runtime substitution and the packager boundaries, including the handoff of the Android passwords to Gradle. It does not prove a provider account, runner, secret manager, application log, database, distribution store, or incident process is secure.
 
 Use [Release Operations](operations.md) for target-host preflight, staged rollout, evidence preservation, and rollback. Use [Backup and Recovery](backup-and-recovery.md) for encrypted recovery sets, restore-role access, key identifiers, and secret-free sidecar manifests. Keep credentials and sensitive incident material out of both operational records.
 
@@ -193,10 +191,10 @@ Use [Release Operations](operations.md) for target-host preflight, staged rollou
 |---|---|
 | Concrete credential appears in `Baking/Metadata` | replace `$ENV`/`$FILE` with a target form and rebake from a clean output |
 | Command-line log shows a credential | setting name and `Common.SecretSettingTokens`; rotate the value because other argument exposures remain |
-| Packaging reports a missing path/file | baked target config or root project config, selected sub-config, and file permissions; do not put a secret there |
+| Packaging reports a missing variable, path or file | project config, selected sub-config, environment of the packaging host, and file permissions; do not put a secret into the config |
 | Android release uses the debug key | complete four-field signing tuple and selected package config |
 | Generated Gradle file contains a password | packaging implementation regression; stop and rotate before publication |
-| Windows hook was skipped | literal `Packaging.CodeSigningHook` path in project config and hook file visibility |
+| Windows hook was skipped | `Packaging.CodeSigningHook` in the project config with the selected sub-config, and hook file visibility |
 | Signature is absent after a successful hook | hook verification/failure contract and post-sign mutation order |
 | Secret appears in logs, artifacts, cache, or history | revoke/rotate first, restrict access, preserve sanitized evidence, then remove copies |
 | Untrusted CI job can reach protected material | workflow event, permissions, environment approval, runner isolation, and cache/artifact scope |

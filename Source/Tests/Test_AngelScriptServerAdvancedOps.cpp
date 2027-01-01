@@ -110,18 +110,14 @@ namespace AdvOps
         if (cr1 is null || cr2 is null) return -1;
 
         // Get all NPCs
-        array<Critter> allNpc = Game.GetAllNpc();
+        array<Critter> allNpc = Game.GetCritters(CritterFindType::NonPlayers);
         if (allNpc.length() < 2) return -2;
 
-        // Get all NPCs by proto
-        array<Critter> npcByProto = Game.GetAllNpc("TestCritter".hstr());
-        if (npcByProto.length() < 2) return -3;
-
         // Destroy and verify count decreases
-        int beforeCount = Game.GetAllNpc().length();
+        int beforeCount = allNpc.length();
         Game.DestroyCritter(cr1);
-        int afterCount = Game.GetAllNpc().length();
-        if (afterCount != beforeCount - 1) return -4;
+        int afterCount = Game.GetCritters(CritterFindType::NonPlayers).length();
+        if (afterCount != beforeCount - 1) return -3;
 
         Game.DestroyCritter(cr2);
         return 0;
@@ -749,28 +745,6 @@ namespace AdvOps
         return 0;
     }
 
-    // ========== Critter Query Operations ==========
-
-    int TestGetAllNpcOverloads()
-    {
-        // Create some critters
-        Critter cr1 = Game.CreateCritter("TestCritter".hstr(), false);
-        Critter cr2 = Game.CreateCritter("TestCritter".hstr(), false);
-        if (cr1 is null || cr2 is null) return -1;
-
-        // GetAllNpc()
-        array<Critter> all = Game.GetAllNpc();
-        if (all.length() < 2) return -2;
-
-        // GetAllNpc(pid)
-        array<Critter> byPid = Game.GetAllNpc("TestCritter".hstr());
-        if (byPid.length() < 2) return -3;
-
-        Game.DestroyCritter(cr1);
-        Game.DestroyCritter(cr2);
-        return 0;
-    }
-
     // ========== Entity Persistence Operations ==========
 
     int TestEntityPersistence()
@@ -1293,18 +1267,6 @@ TEST_CASE("TimeAndMiscOperations")
     SECTION("TimePacking")
     {
         RUN_ADVANCED_OPS_SCRIPT_FUNC("TestTimePacking");
-    }
-}
-
-// ========== NPC Query Tests ==========
-
-TEST_CASE("NpcQueryOperations")
-{
-    MAKE_ADVANCED_OPS_SERVER();
-
-    SECTION("GetAllNpc")
-    {
-        RUN_ADVANCED_OPS_SCRIPT_FUNC("TestGetAllNpcOverloads");
     }
 }
 

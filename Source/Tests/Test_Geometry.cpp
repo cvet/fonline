@@ -242,31 +242,6 @@ TEST_CASE("GetAxialHexes includes the whole drag rectangle in either direction")
     }
 }
 
-TEST_CASE("IntersectCircleLine tests the open disk against a finite path")
-{
-    for (bool reverse : {false, true}) {
-        int32_t x1 {reverse ? 110 : 10};
-        int32_t x2 {reverse ? 10 : 110};
-        CHECK(GeometryHelper::IntersectCircleLine(60, 39, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 40, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 41, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 260, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(60, 10, 0, x1, 10, x2, 10));
-        CHECK(GeometryHelper::IntersectCircleLine(139, 10, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(140, 10, 30, x1, 10, x2, 10));
-        CHECK_FALSE(GeometryHelper::IntersectCircleLine(141, 10, 30, x1, 10, x2, 10));
-    }
-
-    CHECK(GeometryHelper::IntersectCircleLine(13, 14, 6, 10, 10, 10, 10));
-    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 5, 10, 10, 10, 10));
-    CHECK_FALSE(GeometryHelper::IntersectCircleLine(13, 14, 4, 10, 10, 10, 10));
-
-    // On wide maps the squared products may exceed 64 bits or differ by less than one float64 unit
-    CHECK_FALSE(GeometryHelper::IntersectCircleLine(2000000, 3000000, 3000000, 0, 0, 4000000, 0));
-    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 1600, 0, 4000, 3));
-    CHECK(GeometryHelper::IntersectCircleLine(0, 2560001, 2560001, 4000, 3, 1600, 0));
-}
-
 TEST_CASE("GetLineDirAngle far out on a large map")
 {
     // A short vector between pixel positions millions away from the origin keeps the angle it has near the origin,

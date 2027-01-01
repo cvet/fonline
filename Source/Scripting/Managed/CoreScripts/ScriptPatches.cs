@@ -81,9 +81,9 @@ public static class ScriptPatches
 
     // Each side reads its own setting, so a client can refuse what its server sends; the mapper receives no patches
 #if SERVER
-    public static bool IsEnabled => Settings.ManagedScript.ServerPatchesEnabled;
+    public static bool IsEnabled => Settings.Script.ManagedServerPatchesEnabled;
 #elif CLIENT
-    public static bool IsEnabled => Settings.ManagedScript.ClientPatchesEnabled;
+    public static bool IsEnabled => Settings.Script.ManagedClientPatchesEnabled;
 #else
     public static bool IsEnabled => false;
 #endif
@@ -117,7 +117,7 @@ public static class ScriptPatches
 
         if (!IsEnabled) {
             throw new InvalidOperationException(
-                "Script patches are disabled on this side (ManagedScript.ServerPatchesEnabled / ManagedScript.ClientPatchesEnabled)");
+                "Script patches are disabled on this side (Script.ManagedServerPatchesEnabled / Script.ManagedClientPatchesEnabled)");
         }
 
         MethodInfo manifest =

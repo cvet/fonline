@@ -690,7 +690,6 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         shared_ptr<NetworkServerConnection> net_connection {NetworkServer::CreateDummyConnection(server->Settings, NetworkServer::DummyConnectionState::Connected)};
         auto not_logged_in_player {server->CreateNotLoggedInPlayer(std::move(net_connection))};
         not_logged_in_player->SetName("LoginDisconnect");
-        not_logged_in_player->SetLastControlledCritterId(ident_t {1});
 
         (void)server->LoginPlayerToNewRecord(not_logged_in_player);
 
@@ -812,7 +811,7 @@ TEST_CASE("AngelScriptPlayerRegistrationCppApi")
         REQUIRE(cr->GetPlayer() == player);
 
         // Let the first movement job run before testing the stop request, then keep its next tick outside the test
-        BakerTests::OverrideSetting(settings.Server.CritterMovingPeriodMs, int32_t {30000});
+        BakerTests::OverrideSetting(settings.ServerMovement.UpdatePeriodMs, int32_t {30000});
         mpos start_hex {cr->GetHex()};
         vector<mdir> move_steps(12, mdir {hdir::East});
         vector<uint16_t> control_steps {12};

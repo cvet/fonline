@@ -44,15 +44,13 @@ The standard generated names use the embedding project's development-name prefix
 
 Feature-specific test bodies use the same compile-time guards as their runtime types. `ModelSpriteHitTestReadsItsMaskFromTheAtlas` requires `FO_ENABLE_3D` and runs with any scripting backend; a 2D-only project still builds and runs the remaining client, atlas and hit-testing suites.
 
-The client/server login fixture sets the controlled critter's `LookDistance` to 20 before entering the world. Its movement and synchronized ground-item probes require that visibility range when an embedding project's visibility hooks use distance checks; a zero default would legitimately hide the probed items after movement.
-
 `Test_SpriteSheet.cpp` uses a native resolver and stub frontend with any scripting
 backend. It checks first/cache-hit copies, initial geometry, first/last frame
 extraction, directional/shared offsets and copying trimmed sheets.
 
 `FO_TESTS_SOURCE` is unconditional: every engine-owned test translation unit is registered in every configuration. `Test_AngelScript*.cpp`, `Test_ManagedScript*.cpp` and `Test_NativeScripting.cpp` own source-wide guards for their respective backend; disabled suites register no Catch2 cases. Backend-neutral engine, entity, persistence, networking, map, rendering and Mapper checks keep their general filenames and run with any backend. Shared `Test_*Helpers.h` fixtures compile inline `.fos` resources only for AngelScript; their native resources do not require scripts in Managed builds. Cases moved out of mixed suites also receive an `AngelScript` prefix.
 
-`Test_ManagedScriptRuntime.cpp` compiles the engine-owned `Source/Tests/Fixtures/ManagedRuntimeProbe.cs` with the real `ManagedScriptBaker` and .NET SDK, then loads its server/client/mapper assemblies. It checks module initialization, critter events, native-to-managed calls, array arguments/results, dictionaries, UTF-8 and by-reference strings, hashes, nullable entity handles, exception reporting and isolation of two simultaneously live servers. It requires the SDK for `ManagedScript.TargetFramework` and the configured managed runtime payload; dry-run markers are not runtime evidence. This is focused bridge coverage, not exhaustive parity with every AngelScript export scenario.
+`Test_ManagedScriptRuntime.cpp` compiles the engine-owned `Source/Tests/Fixtures/ManagedRuntimeProbe.cs` with the real `ManagedScriptBaker` and .NET SDK, then loads its server/client/mapper assemblies. It checks module initialization, critter events, native-to-managed calls, array arguments/results, dictionaries, UTF-8 and by-reference strings, hashes, nullable entity handles, exception reporting and isolation of two simultaneously live servers. It requires an SDK that builds `net10.0` and the configured managed runtime payload; dry-run markers are not runtime evidence. This is focused bridge coverage, not exhaustive parity with every AngelScript export scenario.
 
 `Test_RpcRuntimeTracker.cpp` covers warning/disconnect boundaries, independent
 zero settings, warning cooldown/episode reset, invocation IDs and completion,
@@ -129,8 +127,9 @@ It checks shared prototype fields across chunk boundaries, stable field
 addresses, manual movement/shooting blocks and isolation between instances,
 then adds items and critters through the native managers. The fixture lives in
 `Test_ServerEntityLifetime.cpp` and runs with any scripting backend.
-`ServerMapGridTypesRejectInvalidSettings` rejects empty, unknown and wrong-case
-values for both selectors before any map blobs are loaded.
+`ServerMapGridTypesRejectInvalidSettings` rejects unknown and wrong-case values
+for both selectors before any map blobs are loaded, and
+`ServerMapGridTypesTakeAnEmptyWordForDynamic` starts with both selectors empty.
 `ServerMapInvalidGridConstructionUnwindsEntityOwner` checks cleanup after a
 constructor rejects a selector. These are functional contract fixtures, not
 server performance bounds.
@@ -482,7 +481,6 @@ The outer watchdog owns its worker tree and forcibly stops that tree on timeout.
 - `Source/Tests/Test_ClientServerMovement.cpp` — a real server and two clients, one walking and one watching. The cases compare where all three show the critter after clicks, held directions, delays, stalls, refusals and teleports, and check that nobody is drawn jumping on the way.
 - `Source/Tests/Test_DataBase.cpp`
 - `Source/Tests/Test_EntitySync.cpp`
-- `Source/Tests/Test_FogOfWar.cpp`
 - `Source/Tests/Test_LocationAndEntityMgmt.cpp`
 - `Source/Tests/Test_ModelAnimation.cpp`
 - `Source/Tests/Test_NetBuffer.cpp`
@@ -630,7 +628,7 @@ reports managed bytes plus per-thread native counters for handles, lookups,
 objects, and wrappers. Native allocation counts are available only in Tracy
 builds. Latency is observational rather than a CI threshold, but allocations,
 delivery counts, and transport checks are assertions. On browser and device
-clients set `ManagedScript.InteropProbeOnStart=True` and require the closing
+clients set `Script.ManagedInteropProbeOnStart=True` and require the closing
 `INTEROP-TRANSPORT summary` to report zero failures; interpreter-only Web tests
 runtime invoke and skips transports that need compiled code.
 

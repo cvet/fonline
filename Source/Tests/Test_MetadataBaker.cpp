@@ -825,6 +825,7 @@ namespace TestEventsAndRemoteCalls
 ///@ RemoteCall Server CountedCoverage ( [MaxCount 4] int32[] counts )
 ///@ RemoteCall Server GroupedCoverage ( [Value.Item.MaxBytes 64, MaxCount 8, Key.MaxBytes 32, Value.MaxCount 4] string=>string[] groups )
 ///@ RemoteCall Client ClientCoverage ( string text , int32[] values )
+///@ RemoteCall Client LimitedClientCoverage ( [MaxBytes Network.NetBufferSize] string text , [MaxCount Audio.MixRate] int32[] values )
 }
 )");
 
@@ -846,6 +847,7 @@ namespace TestEventsAndRemoteCalls
         CHECK(std::ranges::count(remote_call_it->second, vector<string> {"CountedCoverage", "TestEventsAndRemoteCalls.fos", "In", "int32 [ ]", "", "counts", "1", "MaxCount", "4"}) == 1);
         CHECK(std::ranges::count(remote_call_it->second, vector<string> {"GroupedCoverage", "TestEventsAndRemoteCalls.fos", "In", "string = > string [ ]", "", "groups", "4", "MaxCount", "8", "Key.MaxBytes", "32", "Value.MaxCount", "4", "Value.Item.MaxBytes", "64"}) == 1);
         CHECK(std::ranges::count(remote_call_it->second, vector<string> {"ClientCoverage", "TestEventsAndRemoteCalls.fos", "Out", "string", "", "text", "0", "int32 [ ]", "", "values", "0"}) == 1);
+        CHECK(std::ranges::count(remote_call_it->second, vector<string> {"LimitedClientCoverage", "TestEventsAndRemoteCalls.fos", "Out", "string", "", "text", "1", "MaxBytes", "Network.NetBufferSize", "int32 [ ]", "", "values", "1", "MaxCount", "Audio.MixRate"}) == 1);
     }
 
     SECTION("rejects invalid event declarations")
@@ -894,6 +896,9 @@ namespace TestEventsAndRemoteCalls
             {"///@ RemoteCall Server CoverageCall ( [ MaxBytes ServerNetwork.DisableNetworking ] string value )", "must have an integer type"},
             {"///@ Setting Common bool Coverage.Flag\n///@ RemoteCall Server CoverageCall ( [ MaxBytes Coverage.Flag ] string value )", "must have an integer type"},
             {"///@ Setting Server int32 Coverage.Limit\n///@ RemoteCall Client CoverageCall ( [ MaxBytes Coverage.Limit ] string value )", "not available on the receiving side"},
+            {"///@ RemoteCall Client CoverageCall ( [ MaxBytes ServerNetwork.MaxRemoteCallPayloadSize ] string value )", "not available on the receiving side"},
+            {"///@ RemoteCall Client CoverageCall ( [ MaxBytes Mapper.ConsoleHistorySize ] string value )", "not available on the receiving side"},
+            {"///@ RemoteCall Server CoverageCall ( [ MaxBytes Audio.MixRate ] string value )", "not available on the receiving side"},
             {"///@ RemoteCall Server CoverageCall ( int32 amount , string value )", "needs MaxCount on every collection level"},
             {"///@ RemoteCall Server CoverageCall ( int32[] values )", "needs MaxCount on every collection level"},
             {"///@ RemoteCall Server CoverageCall ( [ MaxBytes 64 ] int32[] values )", "needs MaxCount on every collection level"},
@@ -1150,6 +1155,31 @@ namespace TestEntityComponentProps
         CHECK(std::ranges::count(property_it->second, vector<string> {"Critter", "Server", "int32", "Marker.Step"}) == 1);
     }
 
+    SECTION("serializes the script function type of an entity property")
+    {
+        rig.AddSourceFile("Scripts/TestScriptFuncTypeProps.fos", R"(
+namespace TestScriptFuncTypeProps
+{
+///@ FixedType Server ServerMarker
+///@ Property Item Server hstring Callback ScriptFuncType = callback(bool, Critter, StaticItem, ServerMarker, any) Mutable Persistent
+}
+)");
+
+        MetadataBaker baker {rig.MakeContext()};
+        REQUIRE_NOTHROW(baker.BakeFiles(rig.GetAllSourceFiles(), ""));
+
+        // The client and the Mapper do not know the marker type, so their bakes leave a server callback unresolved
+        vector<string> expected {"Item", "Server", "hstring", "Callback", "ScriptFuncType", "=", "callback", "(", "bool", ",", "Critter", ",", "StaticItem", ",", "ServerMarker", ",", "any", ")", "Mutable", "Persistent"};
+
+        for (string_view side : {"server", "client", "mapper"}) {
+            string output_name {strex("TestPack.fometa-{}", side)};
+            REQUIRE(rig.Outputs.contains(output_name));
+
+            auto tags {read_baked_tags(rig.Outputs.at(output_name))};
+            CHECK(std::ranges::count(tags["Property"], expected) == 1);
+        }
+    }
+
     SECTION("rejects invalid entity properties")
     {
         vector<pair<string_view, string_view>> cases {
@@ -1176,6 +1206,14 @@ namespace TestEntityComponentProps
             {"///@ Property Critter Server int32 Value NullGetterForProto", "null getter can only be on virtual property"},
             {"///@ Property Critter Server int32 Value Nullable", "Nullable can only be used on FixedType or Proto entity properties"},
             {"///@ Property Critter Client int32 Value Mutable Persistent", "persistent property can't be client only"},
+            {"///@ Property Critter Server hstring Value ScriptFuncType = callback(void, MissingType)", "cannot resolve script function type"},
+            {"///@ Property Critter Common hstring Value ScriptFuncType = callback(void, Critter, )", "cannot resolve script function type"},
+            {"\n///@ Property Critter Server hstring Value ScriptFuncType = ItemInit", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"///@ Property Critter Server int32 Value Mutable Historical", "unknown tag\n- Critter\n- Value\n- Historical"},
+            {"///@ Property Critter Server int32 Value Quest = Intro", "unknown tag\n- Critter\n- Value\n- Quest"},
+            {"\n///@ Property Critter Server int32 Value Mutabel", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"\n///@ Property Critter Server hstring[] Value ScriptFuncType = callback(void, Critter)", "BrokenMetadata.fos\n- 2\n- Value"},
+            {"\n///@ Property Critter Server int32 Value Mutable Mutable", "BrokenMetadata.fos\n- 2\n- Value"},
         };
 
         for (const auto& [script, message] : cases) {

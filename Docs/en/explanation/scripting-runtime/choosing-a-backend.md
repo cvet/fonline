@@ -68,9 +68,9 @@ If none of these rows decides the question, start with AngelScript, because the 
 | CMake option | `FO_ANGELSCRIPT_SCRIPTING` | `FO_MANAGED_SCRIPTING` | `FO_NATIVE_SCRIPTING` |
 | Source files | project `.fos` modules | project top-level `.cs` files plus Engine `CoreScripts` | project `.cppm` and `.ixx` files |
 | Extra build application | `<DevName>_ASCompiler`, built when `FO_BUILD_ASCOMPILER` is on; configuration fails if that option is on without AngelScript | `<DevName>_ManagedScriptBaker`, built when the baker library is built (`FO_BUILD_BAKER`, `FO_BUILD_MAPPER`, `FO_BUILD_ASCOMPILER` or `FO_UNIT_TESTS`) | none; the baker builds the libraries |
-| Build host additions | none beyond the normal C++ toolchain | a .NET SDK able to run `ManagedScript.MsBuild` (default `dotnet msbuild`) for `ManagedScript.TargetFramework` (default `net10.0`), and the Mono runtime build described below | CMake 3.28 or newer and a compiler with C++ module scanning, with Ninja unless Visual Studio builds with MSVC ([toolchain](../../how-to/scripting/native-cpp.md#toolchain)), or prebuilt libraries |
+| Build host additions | none beyond the normal C++ toolchain | a .NET SDK able to run `ManagedScript.MsBuild` (default `dotnet msbuild`) for `net10.0`, and the Mono runtime build described below | CMake 3.28 or newer and a compiler with C++ module scanning, with Ninja unless Visual Studio builds with MSVC ([toolchain](../../how-to/scripting/native-cpp.md#toolchain)), or prebuilt libraries |
 | Resource pack baker | `Bakers = AngelScript` | `Bakers = Managed` | `Bakers = NativeScript` |
-| Project settings | `AngelScript.*` group | `ManagedScript.*` group | `NativeScript.*` group |
+| Project settings, besides the common `Script.*` group | `AngelScript.*` group | `ManagedScript.*` group | `NativeScript.*` group |
 | Compile artifact | baked AngelScript bytecode | per-role assemblies (`<Pack>.Server.dll`, `<Pack>.Client.dll`, `<Pack>.Mapper.dll`) plus a runtime payload | one library per role and target |
 | Fast compile check | `CompileAngelScript` | `CompileManagedScripts` | none; `BakeResources` compiles the modules |
 
@@ -130,9 +130,7 @@ ServerOnly = True
 For Managed C#, select the pack and the generated-project settings together; the settings below are the documented defaults plus the analyzer path shown in the project-configuration guide:
 
 ```ini
-ManagedScript.Assemblies = MyGame
 ManagedScript.ProjectName = MyGame
-ManagedScript.TargetFramework = net10.0
 ManagedScript.MsBuild = dotnet msbuild
 ManagedScript.Dirs = Engine/Source/Scripting/Managed/CoreScripts Scripts
 ManagedScript.Analyzers = Engine/Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj
@@ -183,7 +181,7 @@ Moving a project from AngelScript to Managed C# is a port of declarations, lifec
 
 ## Setup checklist: Managed C#
 
-1. Install a .NET SDK that builds `ManagedScript.TargetFramework`, and pin it in the project so every machine and CI runner uses the same one.
+1. Install a .NET SDK that builds `net10.0`, and pin it in the project so every machine and CI runner uses the same one.
 2. Set `FO_MANAGED_SCRIPTING ON` and `FO_ANGELSCRIPT_SCRIPTING OFF`; enable the baker or another option that builds the baker library.
 3. Optionally pre-stage the runtime source with `prepare-workspace dotnet` and set a short `FO_DOTNET_DIR` on Windows.
 4. Add the `ManagedScript.*` settings and a `Managed` resource pack that includes Engine `CoreScripts` and the project directory.

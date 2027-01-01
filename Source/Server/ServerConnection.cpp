@@ -9,28 +9,11 @@
 
 FO_BEGIN_NAMESPACE
 
-FO_TEMPORARY_COMPAT(PreChannelClient, "2026-12-31");
-
-// A client from before the secure channel opens its stream with the plaintext message signature 0x011E9422, little-endian
-static constexpr std::array<uint8_t, 4> PRE_CHANNEL_SIGNATURE {0x22, 0x94, 0x1E, 0x01};
 static constexpr int32_t MAX_HASH_REPORT_LOGS_PER_CONNECTION {4};
 static constexpr int32_t MAX_SERVED_UPDATE_RANGES_PER_CONNECTION {1024};
 // An updater response drains within this fraction of the ping interval, leaving the rest for the ping behind it
 static constexpr int32_t UPDATE_PORTION_PING_SHARE {4};
 static constexpr float64_t UPDATE_PORTION_MAX_GROWTH {2.0};
-
-// No channel offer comes near 0x2200 bytes, so a current client's stream never even begins like the signature
-static_assert(1 + SecureChannel::MAX_OFFERED_KEYS * NoiseHandshakeNK::MESSAGE_OVERHEAD < 0x2200);
-
-// The handshake answer in the frozen layout such a client reads, telling it that its updater is outdated
-static constexpr std::array<uint8_t, 20> PRE_CHANNEL_REFUSAL {
-    0x22, 0x94, 0x1E, 0x01, // Signature
-    0x14, 0x00, 0x00, 0x00, // Message length
-    0x03, // NetMessage::HandshakeAnswer
-    0x01, 0x01, 0x00, // Compatibility, updater and metadata outdated
-    0x00, 0x00, 0x00, 0x00, // Empty metadata version
-    0x00, 0x00, 0x00, 0x00, // Zero encryption key
-};
 
 class ServerConnection::RuntimeState final
 {
@@ -357,9 +340,9 @@ ServerConnection::ServerConnection(ptr<ServerNetworkSettings> settings, shared_p
     _inBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _outBuf(numeric_cast<size_t>(_settings->Network.NetBufferSize)),
     _channel {channel_identity},
-    _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.MoveLateCatchUpMinMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
+    _uplinkDelay {std::chrono::milliseconds {_settings->Network.LinkDelayWindowMs}, std::chrono::milliseconds {_settings->Network.LinkDelayLateMs}, std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
     _uplinkSilence {std::chrono::milliseconds {_settings->Network.LinkDelayRebaseMs}},
-    _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallDisconnectTimeMs, _settings->ServerNetwork.RemoteCallWarningIntervalMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
+    _runtimeState {safe_alloc::make_shared<RuntimeState>(RpcRuntimeLimits {_settings->ServerNetwork.RemoteCallWarningTimeMs, _settings->ServerNetwork.RemoteCallTimeoutMs, _settings->ServerNetwork.RemoteCallWarningPeriodMs, numeric_cast<size_t>(_settings->ServerNetwork.MaxPendingRemoteCalls)}, _netConnection)}
 {
     nanotime connection_time {_netConnection->GetConnectionTime()};
     _activity.ConnectionStartTime = connection_time;
@@ -527,17 +510,17 @@ auto ServerConnection::IsHandshakeComplete() const noexcept -> bool
 
 auto ServerConnection::IsHandshakeTimedOut(nanotime time) const noexcept -> bool
 {
-    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeout != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeout};
+    return !_activity.HandshakeComplete && _settings->ServerNetwork.HandshakeTimeoutMs != 0 && time - _activity.ConnectionStartTime >= std::chrono::milliseconds {_settings->ServerNetwork.HandshakeTimeoutMs};
 }
 
 auto ServerConnection::IsInactive(nanotime time) const noexcept -> bool
 {
-    return _settings->ServerNetwork.InactivityDisconnectTime != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityDisconnectTime} && !IsUpdateDelivering(time);
+    return _settings->ServerNetwork.InactivityTimeoutMs != 0 && time - _activity.LastActivityTime >= std::chrono::milliseconds {_settings->ServerNetwork.InactivityTimeoutMs} && !IsUpdateDelivering(time);
 }
 
 auto ServerConnection::IsLoginTimedOut(nanotime time) const noexcept -> bool
 {
-    return _settings->ServerNetwork.LoginTimeout != 0 && time - _activity.LastLoginProgressTime >= std::chrono::milliseconds {_settings->ServerNetwork.LoginTimeout};
+    return _settings->ServerNetwork.LoginTimeoutMs != 0 && time - _activity.LastLoginProgressTime >= std::chrono::milliseconds {_settings->ServerNetwork.LoginTimeoutMs};
 }
 
 auto ServerConnection::NeedPing(nanotime time) const noexcept -> bool
@@ -558,7 +541,7 @@ auto ServerConnection::HasPendingPing() const noexcept -> bool
 auto ServerConnection::IsUpdateDelivering(nanotime time) const noexcept -> bool
 {
     nanotime delivery_time {_netConnection->GetLastDeliveryTime()};
-    return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    return _updateFileTransfer.SentPortionSize != 0 && delivery_time && time - delivery_time < std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
 }
 
 auto ServerConnection::GetRoundTrip() const noexcept -> timespan
@@ -598,7 +581,7 @@ void ServerConnection::RegisterLoginProgress(nanotime time) noexcept
 
 void ServerConnection::RegisterPingRequest(nanotime time) noexcept
 {
-    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = false;
     _activity.PingRequestTime = time;
 }
@@ -684,7 +667,7 @@ auto ServerConnection::TakeLanguageChange(nanotime time) -> optional<string>
 
 void ServerConnection::RegisterPingAnswer(nanotime time) noexcept
 {
-    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime};
+    _activity.NextPingTime = time + std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs};
     _activity.PingAnswerReceived = true;
 
     // A sample carries the client's frame time on top of the transport delay, so it is smoothed into an upper
@@ -721,7 +704,7 @@ void ServerConnection::RegisterUpdateFileProgress(uint32_t file_index, uint64_t 
     if (size == 0) {
         return;
     }
-    if (_settings->ServerNetwork.LoginTimeout == 0) {
+    if (_settings->ServerNetwork.LoginTimeoutMs == 0) {
         RegisterLoginProgress(time);
         return;
     }
@@ -783,7 +766,7 @@ auto ServerConnection::TakeUpdatePortionSize(uint64_t requested_size, uint64_t m
     // The client asks again only once the previous response has arrived, so the pause bounds its delivery time
     if (transfer.SentPortionSize != 0 && time > transfer.SentPortionTime) {
         timespan delivery_time {time - transfer.SentPortionTime};
-        timespan target_time {std::chrono::milliseconds {_settings->ServerNetwork.ClientPingTime / UPDATE_PORTION_PING_SHARE}};
+        timespan target_time {std::chrono::milliseconds {_settings->ServerNetwork.PingPeriodMs / UPDATE_PORTION_PING_SHARE}};
 
         // A full response measures the link both ways, while a shorter tail can only show a slow one
         if (transfer.SentPortionSize >= size_limit || delivery_time > target_time) {
@@ -907,19 +890,6 @@ auto ServerConnection::AsyncSendData() -> vector<uint8_t>
 
     vector<uint8_t> send_buf {};
 
-    // The one plaintext a connection ever sends, and all that a client from before the channel receives
-    if (_preChannelRefusalPending) {
-        if (!_settings->Network.DisableZlibCompression) {
-            _compressor.compress(PRE_CHANNEL_REFUSAL, send_buf);
-        }
-        else {
-            send_buf.assign(PRE_CHANNEL_REFUSAL.begin(), PRE_CHANNEL_REFUSAL.end());
-        }
-
-        _preChannelRefusalPending = false;
-        return send_buf;
-    }
-
     _channel.TakeHandshakeOutput(send_buf);
 
     // Messages written before the client's channel stands wait in the buffer rather than leave in the clear
@@ -948,21 +918,9 @@ void ServerConnection::AsyncReceiveData(const_span<uint8_t> buf)
     {
         scoped_lock locker {_inBufLocker};
 
-        // A client from before the channel writes its handshake at once, so its first read opens with the plaintext signature
-        if (!_inputStarted && buf.size() >= PRE_CHANNEL_SIGNATURE.size() && memory::compare(buf.data(), PRE_CHANNEL_SIGNATURE.data(), PRE_CHANNEL_SIGNATURE.size())) {
-            logging::write("Client {}:{} predates the secure channel and is told to install the latest client", _netConnection->GetHost(), _netConnection->GetPort());
-
-            // Not rejected: a disconnect would discard the answer unsent, and the client closes the connection on reading it
-            _preChannelClient = true;
-            _preChannelRefusalPending = true;
-            has_handshake_output = true;
-        }
-
-        _inputStarted = true;
-
         // Runs on the network thread, inside the same transport receive lock that Disconnect() takes,
         // so a rejection is only latched here and the owning worker job performs the disconnect
-        if (!buf.empty() && !IsInputRejected() && !_preChannelClient) {
+        if (!buf.empty() && !IsInputRejected()) {
             try {
                 {
                     scoped_lock channel_locker {_channelLocker};

@@ -14,11 +14,24 @@
 
 FO_BEGIN_NAMESPACE
 
+auto CritterPreviewSprite::GetRestingAnimation(const BaseEngine& engine, hstring model_name) -> pair<CritterStateAnim, CritterActionAnim>
+{
+#if FO_ENABLE_3D
+    if (auto anim_info {engine.GetAnimationInfo(model_name)}; anim_info && anim_info->Model) {
+        return anim_info->Model->RestingAnimation;
+    }
+#else
+    ignore_unused(engine, model_name);
+#endif
+
+    return {CritterStateAnim::None, CritterActionAnim::None};
+}
+
 auto CritterPreviewSprite::GetModelLayers(const BaseEngine& engine, const ProtoCritter& proto) -> vector<int32_t>
 {
-    // Which critter property feeds which model layer is game-specific, so `Render.ModelLayerProperties`
+    // Which critter property feeds which model layer is game-specific, so `Mapper.CritterLayerProperties`
     // declares the mapping and a prototype is dressed here without game knowledge in the engine
-    const auto& mapping {engine.Settings->Render.ModelLayerProperties};
+    const auto& mapping {engine.Settings->Mapper.CritterLayerProperties};
     vector<int32_t> layers {};
 
     if (mapping.empty()) {
@@ -34,7 +47,7 @@ auto CritterPreviewSprite::GetModelLayers(const BaseEngine& engine, const ProtoC
         auto sep {pair_text.find('=')};
 
         if (sep == string::npos) {
-            logging::write("Critter preview: bad Render.ModelLayerProperties entry, expected <PropertyName>=<LayerIndex>: {}", pair_text);
+            logging::write("Critter preview: bad Mapper.CritterLayerProperties entry, expected <PropertyName>=<LayerIndex>: {}", pair_text);
             continue;
         }
 
@@ -47,7 +60,7 @@ auto CritterPreviewSprite::GetModelLayers(const BaseEngine& engine, const ProtoC
         }
 
         if (!strex(index_text).is_number()) {
-            logging::write("Critter preview: bad layer index in Render.ModelLayerProperties: {}", pair_text);
+            logging::write("Critter preview: bad layer index in Mapper.CritterLayerProperties: {}", pair_text);
             continue;
         }
 
@@ -58,7 +71,7 @@ auto CritterPreviewSprite::GetModelLayers(const BaseEngine& engine, const ProtoC
         }
 
         if (numeric_cast<size_t>(layer_index) >= layers.size()) {
-            logging::write("Critter preview: layer index is outside the model layers in Render.ModelLayerProperties: {}", pair_text);
+            logging::write("Critter preview: layer index is outside the model layers in Mapper.CritterLayerProperties: {}", pair_text);
             continue;
         }
 
@@ -84,9 +97,7 @@ auto CritterPreviewSprite::LoadIdle(BaseEngine& engine, ResourceManager& res_mng
         return nullptr;
     }
 
-    // The project chooses the resting pair shown between clips
-    CritterStateAnim state_anim {engine.Settings->Animation.PreviewStateAnim};
-    CritterActionAnim action_anim {engine.Settings->Animation.PreviewActionAnim};
+    auto [state_anim, action_anim] {GetRestingAnimation(engine, model_name)};
 
     sprite->SetDirection(dir);
 
@@ -103,7 +114,7 @@ auto CritterPreviewSprite::LoadIdle(BaseEngine& engine, ResourceManager& res_mng
         vector<int32_t> layers {GetModelLayers(engine, proto)};
         auto layers_data {layers.empty() ? nptr<const int32_t> {} : nptr<const int32_t> {layers.data()}};
 
-        // No cross-fade, so the first frame is the idle pose and not a blend from the bind pose
+        // No cross-fade, so the first frame is the resting pose and not a blend from the bind pose
         (void)model->PlayAnim(state_anim, action_anim, layers_data, 0.0f, ModelAnimFlags::NoSmooth);
         model->StartMeshGeneration();
         sprite->Prewarm();
@@ -112,7 +123,7 @@ auto CritterPreviewSprite::LoadIdle(BaseEngine& engine, ResourceManager& res_mng
     }
 #endif
 
-    // A sprite-sheet critter has no clip table, and the frames that resolve for the pair are its idle
+    // A sprite-sheet critter has no clip table, and the frames that resolve for the empty pair are its idle
     auto frames {critter_frames.GetCritterAnimFrames(model_name, state_anim, action_anim, dir)};
 
     if (frames) {

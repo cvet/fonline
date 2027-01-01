@@ -227,6 +227,7 @@ Start the `.fomain` from `Examples/MinimalProject/FOnlineStarter.fomain` and kee
 ```ini
 Common.GameName = My Game
 Common.GameVersion = $FILE{VERSION}
+Common.Languages = engl
 Common.ResourcesPath = Resources
 Common.PlatformBinariesPath = PlatformBinaries
 Common.CachePath = Cache
@@ -234,14 +235,16 @@ Common.CachePath = Cache
 Network.ServerPort = 4000
 Network.WebSocketPort = 4001
 
-Server.DbStorage = Memory
-Server.ProtoMapGridType = Dynamic
-Server.MapInstanceGridType = Dynamic
-
+ServerNetwork.PingPeriodMs = 10000
 ServerNetwork.ChannelSecretKey = $TARGET_FILE{Workspace/Channel.key}
 
-Baking.BakeLanguages = engl
 Baking.BakeOutput = Baking
+
+DataBase.Storage = Memory
+
+Server.FrameTimePeriodUs = 1000
+Server.ProtoMapGridType = Dynamic
+Server.MapInstanceGridType = Dynamic
 
 [SubConfig]
 Name = Smoke
@@ -272,7 +275,7 @@ IncludePatterns = **
 Bakers = Image Effect RawCopy
 ```
 
-An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so the config must author every setting the run needs. `Server.ProtoMapGridType` and `Server.MapInstanceGridType` have no valid zero value. Every server also needs `ServerNetwork.ChannelSecretKey`, because every connection runs the secure channel, in-process ones included, even with `ServerNetwork.DisableNetworking = True`. Create a throwaway local key before the first run with `python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub` and keep `Workspace/` out of version control; `Examples/MinimalProject` runs the same command from its `ProvisionStarterChannelKey` target. Production keys follow [Security and Secrets](../release/security-and-secrets.md).
+An unpackaged server starts from zero-valued settings: the defaults declared in `Settings.inc` are not applied, so the config must author every setting the run needs. `ServerNetwork.PingPeriodMs` and `Server.FrameTimePeriodUs` have no valid zero value: without them the server does not start. Every server also needs `ServerNetwork.ChannelSecretKey`, because every connection runs the secure channel, in-process ones included, even with `ServerNetwork.DisableNetworking = True`. Create a throwaway local key before the first run with `python Engine/BuildTools/secure_channel_key.py ensure-pair Workspace/Channel.key Workspace/Channel.pub` and keep `Workspace/` out of version control; `Examples/MinimalProject` runs the same command from its `ProvisionStarterChannelKey` target. Production keys follow [Security and Secrets](../release/security-and-secrets.md).
 
 Create `VERSION` with a seed such as `0.1.0` before the first bake; `$FILE{VERSION}` is read relative to the directory of this file. Resource-pack fields, sub-config inheritance, precedence and `$FILE` behavior are owned by [Configure a Game Project](../build/project-configuration.md).
 
@@ -522,7 +525,7 @@ Rebuild with `ForceBakeResources` after changing pack membership, bakers or lang
 | `SetOption: <name> is not a declared option` or `<name> was removed` | The name passed to `SetOption` or `SetOptionValues` is misspelled or retired | Compare it with the [option reference](../../reference/cmake/options.md); for a retired name follow the replacement in the message |
 | An option appears to have no effect | The name came from `-D`, a preset or the environment, which are not checked, and is misspelled or retired | Compare it with the [option reference](../../reference/cmake/options.md) |
 | `CopyTargetRuntimeToTarget: the Applications stage already copies <FO_DEV_NAME>_BakerLib next to <target>; remove the project-side copy` | `CMakeLists.txt` still copies the baker library itself, as projects written for an earlier Engine revision did | Delete that call and every other `CopyTargetRuntimeToTarget(... _BakerLib)` call; see [Migrate a project that copies the baker itself](../build/embedding-project.md#migrate-a-project-that-copies-the-baker-itself) |
-| An unpackaged client or server reports `Warning! <FO_DEV_NAME>_BakerLib not found. Resources may be out of date` or `Baker not found. Unable to bake resources` | The preset leaves `FO_BUILD_BAKER` OFF, or the target platform builds no baker library | Turn `FO_BUILD_BAKER` ON in the preset and rebuild the application target, which builds and copies the library first |
+| An unpackaged client or server reports `<FO_DEV_NAME>_BakerLib not found, resources may be out of date` or `Baker not found. Unable to bake resources` | The preset leaves `FO_BUILD_BAKER` OFF, or the target platform builds no baker library | Turn `FO_BUILD_BAKER` ON in the preset and rebuild the application target, which builds and copies the library first |
 | Bake fails on pointer files or unexpected text in binaries | LFS objects were not fetched | Fetch LFS objects before baking and check the `.gitattributes` filters |
 | Mass line-ending changes in a diff | Missing or late `.gitattributes` | Add the rules, run `git add --renormalize .`, review |
 

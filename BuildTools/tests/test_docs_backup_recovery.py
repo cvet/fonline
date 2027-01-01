@@ -56,17 +56,17 @@ class DocumentationBackupRecoveryTests(unittest.TestCase):
         for marker in (
             "OpLogEnabled",
             'OpLogPath, "DbPendingChanges.oplog"',
-            "ReconnectRetryPeriod",
+            "ReconnectRetryPeriodMs",
             "PanicOpLogSizeThreshold",
-            "PanicShutdownTimeout",
-            'DbStorage, "Memory"',
+            "PanicShutdownTimeoutMs",
+            'DataBase, Storage, "Memory"',
         ):
             self.assertIn(marker, settings)
         for marker in (
             "InitializeOpLogs()",
             "RestorePendingChanges()",
             "Empty oplog path in settings",
-            'strex(_settings->DataBase.OpLogPath).replace(".oplog", "-committed.oplog")',
+            "MakeCommittedOpLogPath(_settings->DataBase.OpLogPath)",
             "Pending database insert replay conflict",
             "StartPanic",
             "osfile::sync_file(_fd)",

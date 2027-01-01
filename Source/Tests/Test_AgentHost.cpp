@@ -129,7 +129,6 @@ TEST_CASE("AgentHostConfiguration")
     {
         GlobalSettings settings {false};
         settings.SetSettingValue(SettingNames::Agent_Port, "43100");
-        settings.SetSettingValue(SettingNames::Agent_PortStride, "10");
         settings.SetSettingValue(SettingNames::Agent_EmbeddedIndex, "2");
         settings.SetSettingValue(SettingNames::Agent_EndpointDir, "AgentEndpoints");
         settings.SetSettingValue(SettingNames::Agent_Scopes, "observe control");
@@ -139,7 +138,7 @@ TEST_CASE("AgentHostConfiguration")
         CHECK(config.AppRole == "Client");
         CHECK(config.AppName == "Game");
         CHECK(config.EmbeddedIndex == 2);
-        CHECK(config.Port == 43120);
+        CHECK(config.Port == 43102);
         CHECK(config.ScopeCap == combine_enum(AgentScope::Observe, AgentScope::Control));
         CHECK(config.EngineVersion == FO_ENGINE_VERSION);
         CHECK(config.EndpointFile.find(strex("client-{}-2.json", platform::get_current_process_id_str()).str()) != string::npos);
@@ -147,16 +146,25 @@ TEST_CASE("AgentHostConfiguration")
         CHECK(config.Tokens[0].Label == "ops");
         CHECK(config.Tokens[0].Scopes == combine_enum(AgentScope::Observe, AgentScope::Operate));
         CHECK(config.Tokens[0].Secret == "sec:ret");
+        // The storage may hold credentials under a name that no secret token marks
+        CHECK(std::ranges::find(config.SecretKeyTokens, SettingNames::DataBase_Storage) != config.SecretKeyTokens.end());
 
         settings.SetSettingValue(SettingNames::Agent_Port, "0");
         CHECK(MakeAgentHostConfig(settings, "Client", "Game").Port == 0);
 
-        settings.SetSettingValue(SettingNames::Agent_Port, "65530");
+        settings.SetSettingValue(SettingNames::Agent_Port, "65533");
+        CHECK(MakeAgentHostConfig(settings, "Client", "Game").Port == 65535);
+
+        settings.SetSettingValue(SettingNames::Agent_Port, "65534");
         CHECK_THROWS_AS(MakeAgentHostConfig(settings, "Client", "Game"), AgentInterfaceException);
 
         settings.SetSettingValue(SettingNames::Agent_Port, "0");
         settings.SetSettingValue(SettingNames::Agent_Tokens, "ops-observe-secret");
         CHECK_THROWS_AS(MakeAgentHostConfig(settings, "Client", "Game"), AgentInterfaceException);
+
+        // The entry forgot its scopes, so a part of the secret stands in their place
+        settings.SetSettingValue(SettingNames::Agent_Tokens, "ops:canary:secret");
+        CHECK_THROWS_WITH(MakeAgentHostConfig(settings, "Client", "Game"), Catch::Matchers::ContainsSubstring("ops") && !Catch::Matchers::ContainsSubstring("canary"));
     }
 
     SECTION("ScriptDescriptors")
@@ -1137,7 +1145,7 @@ TEST_CASE("AgentHostAppTools")
 
         nlohmann::json prefixed {};
         prefixed = CallMainLoopTool(host, client, {{"name", "app.settings"}, {"arguments", {{"prefix", "Agent."}}}});
-        CHECK(prefixed["result"]["settings"].contains("Agent.MaxEvents"));
+        CHECK(prefixed["result"]["settings"].contains("Agent.MaxConnections"));
         CHECK_FALSE(prefixed["result"]["settings"].contains("Common.GameName"));
 
         nlohmann::json dry {};

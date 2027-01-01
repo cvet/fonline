@@ -213,6 +213,6 @@ Use the source in this order:
 Ordinary runtime startup does not apply Engine defaults. It applies the project
 config to zeroed settings, then the sub-configs, local cache, command-line
 overrides, and derived auto settings. The generated `.fomain` therefore lists
-every Engine setting, and `generate_config.py` keeps the deliberate project
-choices. The distribution-oriented `Config` baker also rejects a config that
-leaves a server or client setting uninitialized.
+every setting that the Engine does not fill itself, and `generate_config.py`
+keeps the deliberate project choices. The distribution-oriented `Config` baker
+also rejects a config that leaves a server or client setting uninitialized.

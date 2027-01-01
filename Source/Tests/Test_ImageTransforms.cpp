@@ -160,16 +160,6 @@ TEST_CASE("FofrmGeometry")
 
 TEST_CASE("FofrmMovement")
 {
-    SECTION("RejectsPreviousMotionKeyNames")
-    {
-        FO_TEMPORARY_COMPAT(FofrmLegacyMotionKeys, "2026-12-31");
-
-        for (string_view operation : {"Move = 1 2", "FrameMoves = 1 2"}) {
-            INFO(operation);
-            CHECK_THROWS_WITH(LoadTransformRecipe(strex("Source = A.toy\n{}\n", operation).str()), Catch::Matchers::ContainsSubstring("Motion"));
-        }
-    }
-
     SECTION("AuthorsPngRootMotionSeparatelyFromPlacement")
     {
         auto result {LoadTransformRecipe("Frames = A.toy B.toy\nFrameMotions = 1 2 -3 -4\nFrameOffsets = 7 8 9 10\n")};

@@ -304,7 +304,7 @@ void Direct3D_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState>
 
     _ctx->Settings = &settings;
     _ctx->Screen = screen;
-    _ctx->RenderDebug = settings.Render.RenderDebug;
+    _ctx->RenderDebug = settings.Render.BackendDebug;
     _ctx->VSync = settings.Render.VSync;
     _ctx->SdlWindow = window.reinterpret_as<SDL_Window>();
 
@@ -329,7 +329,7 @@ void Direct3D_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState>
             {D3D_FEATURE_LEVEL_10_0, "10.0"},
             {D3D_FEATURE_LEVEL_9_3, "9.3"},
         };
-        bool accept_level9 {settings.Baking.Direct3DLevel9Shaders && build_condition<!FO_ENABLE_3D>()};
+        bool accept_level9 {settings.Render.Direct3DLevel9 && build_condition<!FO_ENABLE_3D>()};
         UINT feature_levels_count {numeric_cast<UINT>(std::size(feature_levels)) - (accept_level9 ? 0 : 1)};
 
         UINT device_flags {D3D11_CREATE_DEVICE_SINGLETHREADED};

@@ -92,7 +92,6 @@ public:
     [[nodiscard]] auto GetDeliveredTexts() const noexcept -> const TextPack& { return _deliveredTexts; }
     [[nodiscard]] auto GetCurLangPack(TextPackKey key) const -> const TextPack&;
     [[nodiscard]] auto GetLangPack(string_view lang_name) -> const TextPack&;
-    [[nodiscard]] auto IsVideoPlaying() const noexcept -> bool { return !!_video || !_videoQueue.empty(); }
     [[nodiscard]] auto GetCurPlayer() noexcept -> nptr<PlayerView> { return _curPlayer; }
     [[nodiscard]] auto GetCurLocation() noexcept -> nptr<LocationView> { return _curLocation; }
     [[nodiscard]] auto GetCurMap() noexcept -> nptr<MapView> { return _curMap; }
@@ -150,9 +149,8 @@ public:
     void CritterLookTo(ptr<CritterHexView> cr, mdir dir);
     void CritterMovingFinished(ptr<CritterHexView> cr, mpos end_hex);
     // Writes one client-side MOVESYNC line tagged with this client's chosen critter as the viewer, so several
-    // clients writing into one log stay apart. Call sites test Network.MoveSyncTrace first
+    // clients writing into one log stay apart. Call sites test Movement.SyncTrace first
     void TraceMoveSync(string_view event, string_view details);
-    void PlayVideo(string_view video_name, bool can_interrupt, bool enqueue);
 
     auto GetEntity(ident_t id) -> refcount_nptr<ClientEntity>;
     void RegisterEntity(ptr<ClientEntity> entity);
@@ -197,7 +195,7 @@ public:
     // Runs when the map view's screen offset changes
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnScreenScroll);
-    // Runs during the script drawing scope of each client frame, before queued video is processed
+    // Runs during the script drawing scope of each client frame
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnRenderIface);
     // Runs when the map render cache is rebuilt
@@ -227,15 +225,6 @@ public:
     // Runs immediately after the regular map-sprite pass for `drawArea`
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnRenderMap_AfterSprites, ptr<MapView> /*map*/, irect32 /*drawArea*/);
-    // Runs immediately before the fog pass for `drawArea` when fog rendering is enabled
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnRenderMap_BeforeFog, ptr<MapView> /*map*/, irect32 /*drawArea*/);
-    // Runs immediately after the fog pass for `drawArea` when fog rendering is enabled
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnRenderMap_AfterFog, ptr<MapView> /*map*/, irect32 /*drawArea*/);
-    // Runs after regular sprites and the optional fog pass for `drawArea`
-    ///@ ExportEvent
-    FO_ENTITY_EVENT(OnRenderMap_AfterSpritesAndFog, ptr<MapView> /*map*/, irect32 /*drawArea*/);
     // Runs before the map render target is flushed to the main scene for `drawArea`
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnRenderMap_BeforeFlushMap, ptr<MapView> /*map*/, irect32 /*drawArea*/);
@@ -332,6 +321,9 @@ public:
     // Runs when a playing 3D clip reaches an event authored in it; `boneName` is the event point, empty for an event without one
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationEvent, ptr<CritterView> /*cr*/, hstring /*eventName*/, hstring /*boneName*/);
+    // Runs for every driven bone of a critter model before a pose that advances time; `bodyTurn` is the body turn still to make in degrees, positive to the left, and `angle` in degrees keeps its value between poses
+    ///@ ExportEvent
+    FO_ENTITY_EVENT(OnCritterAnimationDrivenBone, ptr<CritterView> /*cr*/, hstring /*boneName*/, timespan /*elapsed*/, float32_t /*bodyTurn*/, float32_t& /*angle*/);
     // Resolves a project-owned 2D animation; a nonzero sprId transfers a loaded sprite handle to the engine, while StopChain reports failure
     ///@ ExportEvent
     FO_ENTITY_EVENT(OnCritterAnimationSprite, hstring /*modelName*/, CritterStateAnim /*stateAnim*/, CritterActionAnim /*actionAnim*/, uint32_t& /*sprId*/);
@@ -423,7 +415,6 @@ protected:
     void DestroyInnerEntities();
 
     void ProcessInputEvents();
-    void ProcessVideo();
     void ReleaseAbandonedOffscreenSurfaces() noexcept;
 
     void UnloadMap(bool keep_departed);
@@ -489,7 +480,6 @@ protected:
     void OnSendLocationValue(ptr<Entity> entity, ptr<const Property> prop);
 
     void OnSetMapRemovedStaticItems(ptr<Entity> entity, ptr<const Property> prop);
-    void OnSetCritterLookDistance(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetCritterModelName(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetCritterHideSprite(ptr<Entity> entity, ptr<const Property> prop);
     void OnSetCritterElevation(ptr<Entity> entity, ptr<const Property> prop);
@@ -554,16 +544,6 @@ protected:
     uint32_t _ifaceAnimCounter {};
     unordered_map<uint32_t, unique_ptr<IfaceAnim>> _ifaceAnimations {};
     unordered_multimap<tuple<hstring, AtlasType, int32_t>, unique_ptr<IfaceAnim>> _ifaceAnimationsCache {};
-
-    struct ActiveVideoPlayback
-    {
-        VideoClip Clip;
-        unique_ptr<RenderTexture> Tex;
-    };
-
-    optional<ActiveVideoPlayback> _video {};
-    bool _videoCanInterrupt {};
-    vector<tuple<string, bool>> _videoQueue {};
 
     // Sorted ascending by `FireTime`. Per-frame dispatch in `MainLoop` only needs to peek
     // the front and pop entries whose deadline passed; nothing scanned every frame

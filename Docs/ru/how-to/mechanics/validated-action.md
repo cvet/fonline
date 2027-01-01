@@ -8,7 +8,7 @@ recipe_kind: primitive
 ---
 
 # Проверяемый запрос действия
-<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"b17e06d62b94c5d8cf9aebec606db7f30c9b0e4110ccfdb4bae61c826968800b"} -->
+<!-- docs-translation: {"document_id":"recipe-validated-action","locale":"ru","source_path":"Docs/en/how-to/mechanics/validated-action.md","source_sha256":"2b9c2bafc31a063939561329c23d34cf5ccef1d1c91e3584722a0a4bc5bbd79d"} -->
 Игрок щёлкает по устройству, и клиент просит сервер его активировать. Рецепт рассматривает этот удалённый вызов как намерение, а не как команду: сервер определяет действующего персонажа по соединению, разрешает названную цель только там, где персонаж может до неё дотянуться, выполняет все проверки в фиксированном порядке и лишь затем списывает стоимость и применяет эффект. Поддельные и устаревшие запросы отклоняются с записанной в журнал причиной и ничего не меняют.
 
 | Backend | Статус |
@@ -223,7 +223,7 @@ void DeviceActivationResult(ident deviceId, bool accepted)
 Name = RecipeNetworkTests
 Testing.Enabled = True
 Testing.TestTimeout = 60000
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ```
 
 `RecipeClient` включает `Sandbox.ClientAutomation` с пустым рендерером и без звука. Клиент подключается, попадает на карту песочницы через `Sandbox::EnterSandbox`, и серверный тест отправляет ему одну серию запросов: устройство персонажа на другой карте, устройство без владельца, устройство персонажа в восьми гексах, правильное устройство и правильное устройство повторно, когда энергии уже нет.

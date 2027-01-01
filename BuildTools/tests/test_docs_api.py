@@ -303,6 +303,47 @@ class DocumentationApiModelTests(unittest.TestCase):
                     with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(AssertionError, message):
                         docs_api.generate_api_model(root)
 
+    def test_settings_a_command_line_hides_are_marked(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            source_path = root / "Source/Common/Settings.inc"
+            source_path.parent.mkdir(parents=True)
+            source_path.write_text(
+                "///@ ExportSettings Common\n"
+                "SETTING_GROUP(Common, virtual BaseSettings)\n"
+                'SETTING(vector<string>, Common, SecretSettingTokens, "password"); // Names that mark a credential\n'
+                'SETTING(string, Common, GameName, "FOnline"); // Game name\n'
+                "SETTING_GROUP_END()\n"
+                "\n"
+                "///@ ExportSettings Server\n"
+                "SETTING_GROUP(DataBase, virtual BaseSettings)\n"
+                'SETTING(string, DataBase, Storage, "Memory"); // Connection string\n'
+                'SETTING(string, DataBase, ReplicaPassword, ""); // Password of the replica\n'
+                "SETTING_GROUP_END()\n",
+                encoding="utf-8",
+            )
+
+            settings = {
+                symbol["name"]: symbol
+                for symbol in docs_api.generate_api_model(root)["symbols"]
+                if symbol["kind"] == "setting"
+            }
+
+            self.assertEqual(
+                {name: symbol["command_line_redacted_by_default"] for name, symbol in settings.items()},
+                {
+                    "Common.SecretSettingTokens": False,
+                    "Common.GameName": False,
+                    "DataBase.Storage": True,
+                    "DataBase.ReplicaPassword": True,
+                },
+            )
+            self.assertEqual(settings["DataBase.Storage"]["redaction_rule"], "always")
+            self.assertEqual(
+                {symbol["redaction_rule"] for name, symbol in settings.items() if name != "DataBase.Storage"},
+                {"name matches a default Common.SecretSettingTokens entry"},
+            )
+
     def test_removed_description_tags_are_not_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -433,8 +474,8 @@ class DocumentationApiModelTests(unittest.TestCase):
                     [],
                 )
         self.assertTrue(all(not Path(source).is_absolute() for source in model["metadata_source_files"]))
-        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 21)
-        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2712)
+        self.assertEqual(model["summary"]["explicit_contract_declaration_count"], 22)
+        self.assertEqual(model["summary"]["explicit_contract_symbol_count"], 2610)
         direct_hold = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.method.client.Critter.HoldDirectMove"
@@ -451,9 +492,7 @@ class DocumentationApiModelTests(unittest.TestCase):
             for event in ("OnItemInvIn", "OnItemInvOut"):
                 arguments = "Critter cr, Item item" if side == "server" else "Item item"
                 self.assertEqual(signatures[f"script.event.{side}.Game.{event}"], f"event Game.{event}({arguments})")
-        render_settings = {symbol["id"]: symbol["signature"] for symbol in model["symbols"] if symbol["id"].startswith("setting.common.Render.")}
-        self.assertEqual(render_settings["setting.common.Render.ModelQuality"], "int32 Render.ModelQuality = 0")
-        self.assertNotIn("setting.common.Render.ModelDirectDraw", {symbol["id"] for symbol in model["symbols"]})
+        self.assertEqual(signatures["setting.client.Model.Quality"], "string Model.Quality = Fixed")
         trigger_policy = next(
             symbol for symbol in model["symbols"]
             if symbol["id"] == "script.property.Item.TriggerPolicy"
@@ -468,7 +507,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(model["summary"]["default_contract_symbol_count"], 0)
         self.assertEqual(
             model["summary"]["symbols_by_stability"],
-            {"experimental": 2711, "internal": 1},
+            {"experimental": 2609, "internal": 1},
         )
         transfer_state = next(
             symbol for symbol in model["symbols"]
@@ -499,6 +538,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         mouse_grab_id = "script.method.client.Game.SetMouseGrab"
         preview_id = "script.method.client.Game.DrawMountedCritter3d"
         fade_id = "script.method.client.Item.CompleteFade"
+        top_screen_pos_id = "script.method.client.Critter.GetTopScreenPos"
         manual_scroll_property_ids = {
             "script.property.Map.ManualScroll",
             "script.property.Map.ManualScrollSpeed",
@@ -522,7 +562,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["since"] == "2022.1.0.wip"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id, fade_id}))
+                            | move_destination_ids | departed_map_ids | {persistence_id, attachment_id, mouse_grab_id, preview_id, fade_id, top_screen_pos_id}))
         self.assertTrue(all(symbol["since"] == "2026.1.205-dev"
                             for symbol in experimental_symbols if symbol["id"] in item_anim_ids))
         self.assertEqual(
@@ -540,6 +580,9 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertEqual(fade["runtime_sides"], ["client", "mapper"])
         self.assertEqual(fade["contract"]["selector"], fade_id)
         self.assertEqual(fade["signature"], "void Item.CompleteFade()")
+        top_screen_pos = next(symbol for symbol in experimental_symbols if symbol["id"] == top_screen_pos_id)
+        self.assertEqual(top_screen_pos["since"], "2027.1.2-dev")
+        self.assertEqual(top_screen_pos["signature"], "bool Critter.GetTopScreenPos(ipos& pos)")
         preview = next(symbol for symbol in experimental_symbols if symbol["id"] == preview_id)
         self.assertEqual(preview["since"], "2026.1.246-dev")
         self.assertEqual(preview["runtime_sides"], ["client", "mapper"])
@@ -574,7 +617,7 @@ class DocumentationApiModelTests(unittest.TestCase):
         self.assertTrue(all(symbol["contract"]["selector"] == "scope:native-codegen"
                             for symbol in experimental_symbols
                             if symbol["id"] not in view_refresh_ids | manual_scroll_property_ids | item_anim_ids
-                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id, fade_id}))
+                            | move_destination_ids | departed_map_ids | {allocator_id, attachment_id, persistence_id, mouse_grab_id, preview_id, fade_id, top_screen_pos_id}))
 
     def test_view_map_contract_requires_context_and_refresh(self) -> None:
         model = json.loads(

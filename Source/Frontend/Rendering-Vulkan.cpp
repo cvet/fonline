@@ -2319,7 +2319,7 @@ void Vulkan_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
 
     logging::write("Used Vulkan rendering");
 
-    logging::write("[VkInit] FO_DEBUG={} settings.Render.RenderDebug={}", FO_DEBUG, settings.Render.RenderDebug ? "Y" : "n");
+    logging::write("[VkInit] FO_DEBUG={} settings.Render.BackendDebug={}", FO_DEBUG, settings.Render.BackendDebug ? "Y" : "n");
 
     // Load the Vulkan loader through SDL (dynamic, at selection time) instead of a link-time
     // vulkan-1.dll import, then bootstrap the entry-point table from it
@@ -2342,7 +2342,7 @@ void Vulkan_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
         throw RenderingException("Failed to query Vulkan extensions from SDL");
     }
 
-    // VK_EXT_debug_utils routes validation messages into our log; opt-in via Render.RenderDebug
+    // VK_EXT_debug_utils routes validation messages into our log; opt-in via Render.BackendDebug
     vector<ptr<const char>> exts_list {};
     exts_list.reserve(ext_count + 1);
 
@@ -2350,7 +2350,7 @@ void Vulkan_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
         exts_list.emplace_back(sdl_exts[i]);
     }
 
-    bool want_validation {settings.Render.RenderDebug || FO_DEBUG};
+    bool want_validation {settings.Render.BackendDebug || FO_DEBUG};
 
     if (want_validation) {
         exts_list.emplace_back("VK_EXT_debug_utils");

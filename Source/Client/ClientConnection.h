@@ -65,7 +65,7 @@ public:
     // After the deadline, only pings on an established session may pass the deferred messages
     void SetInboundDeadline(optional<nanotime> deadline) noexcept { _inboundDeadline = deadline; }
     // Delays the messages of both directions until the next call. The settings give the delay a client starts with
-    void SetArtificalLag(int32_t lag_ms, int32_t jitter_ms);
+    void SetArtificialLag(int32_t lag_ms, int32_t jitter_ms);
     // A server message stamped with the server's clock: how much later than the link usually takes it arrived
     auto RegisterSenderTime(int64_t sender_ms, nanotime receive_time) -> timespan;
 
@@ -81,7 +81,7 @@ private:
     void SendData();
     auto IsInboundLagged() -> bool;
     auto IsOutboundLagged() -> bool;
-    auto IsArtificalLagPending(optional<nanotime>& deadline, bool has_data) -> bool;
+    auto IsArtificialLagPending(optional<nanotime>& deadline, bool has_data) -> bool;
     auto TryFallbackToTcp() -> bool;
 
     void Net_SendHandshake();
@@ -111,10 +111,10 @@ private:
     size_t _bytesReceived {};
     size_t _bytesRealReceived {};
     unordered_map<NetMessage, MessageCallback> _handlers {};
-    int32_t _artificalLag {};
-    int32_t _artificalLagJitter {};
-    optional<nanotime> _artificalInboundLagTime {};
-    optional<nanotime> _artificalOutboundLagTime {};
+    int32_t _artificialLag {};
+    int32_t _artificialLagJitter {};
+    optional<nanotime> _artificialInboundLagTime {};
+    optional<nanotime> _artificialOutboundLagTime {};
     optional<nanotime> _inboundDeadline {};
     random_generator _randomGenerator {};
     int32_t _ping {};

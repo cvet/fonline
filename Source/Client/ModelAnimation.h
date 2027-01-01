@@ -232,7 +232,7 @@ private:
 class ModelAnimationRuntimePose final
 {
 public:
-    static constexpr size_t MAX_PROCEDURAL_ROTATIONS {8};
+    static constexpr size_t MAX_PROCEDURAL_ROTATIONS {MODEL_MAX_PROCEDURAL_JOINTS};
 
     struct TrackInput
     {

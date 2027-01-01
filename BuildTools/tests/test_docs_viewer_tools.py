@@ -95,7 +95,6 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
             'ImGui::SliderFloat("Angle"',
             'ImGui::SliderFloat("Zoom"',
             'ImGui::Checkbox("Root"',
-            'ImGui::Checkbox("Name level"',
             'ImGui::Checkbox("Draw rect"',
             'ImGui::Checkbox("View rect"',
             'ImGui::Checkbox("Loop"',
@@ -111,7 +110,7 @@ class ViewerToolsDocumentationTests(unittest.TestCase):
         preview = (
             ENGINE_ROOT / "Source/Client/CritterPreviewSprite.cpp"
         ).read_text(encoding="utf-8")
-        self.assertIn("Render.ModelLayerProperties", preview)
+        self.assertIn("Mapper.CritterLayerProperties", preview)
 
         header = (
             ENGINE_ROOT / "Source/Tools/AnimationViewer.h"

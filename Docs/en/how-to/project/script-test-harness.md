@@ -132,7 +132,7 @@ AngelScript.MutableGlobalsAllowedNamespaces = Testing
 Name = ScriptTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ```
 
 `AngelScript.MutableGlobalsAllowedNamespaces` applies to the AngelScript backend only. The harness keeps its run state in one module global, `Testing::Run`, and `AngelScriptBackend.cpp` rejects mutable globals outside the listed namespace prefixes when it loads the server module. Keep the entry exactly `Testing` and keep test sources out of shipping bakes, so the exception never reaches a shipped module. The managed harness keeps the same state in one static field: it is test-process state that is never persisted, and each backend's isolated load context keeps it per engine. Gameplay state still belongs on `Game`, an entity or a ref type; see [Managed C#](../scripting/managed-csharp.md).

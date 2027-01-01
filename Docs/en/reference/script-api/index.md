@@ -13,12 +13,12 @@ This reference describes the declarations in the model's `engine-native-codegen`
 
 | Reference | Symbols | Coverage |
 | --- | --- | --- |
-| [Native script methods](methods.md) | 1115 | Native methods exported to scripts. |
-| [Entity properties](properties.md) | 125 | Generated entity property contracts. |
-| [Engine events](events.md) | 117 | Server, client, common, and mapper events. |
-| [Script types](types.md) | 968 | Entities, enums, value types, reference types, fields, and methods. |
-| [Engine settings](settings.md) | 363 | Read-only engine settings grouped by domain. |
-| [Migration rules](migrations.md) | 24 | Native metadata migration declarations. |
+| [Native script methods](methods.md) | 1099 | Native methods exported to scripts. |
+| [Entity properties](properties.md) | 118 | Generated entity property contracts. |
+| [Engine events](events.md) | 115 | Server, client, common, and mapper events. |
+| [Script types](types.md) | 931 | Entities, enums, value types, reference types, fields, and methods. |
+| [Engine settings](settings.md) | 324 | Read-only engine settings grouped by domain. |
+| [Migration rules](migrations.md) | 23 | Native metadata migration declarations. |
 
 ## Find a declaration
 
@@ -41,25 +41,25 @@ See [Scripting](../../explanation/scripting-runtime/) for a lookup on both sides
 
 | Signal | Count |
 | --- | --- |
-| Addressable symbols | 2712 |
-| Symbols with descriptions | 2712 |
+| Addressable symbols | 2610 |
+| Symbols with descriptions | 2610 |
 | Symbols missing descriptions | 0 |
 | Symbols without source provenance | 14 |
-| Metadata source files | 45 |
-| Explicit contract declarations | 21 |
-| Explicitly classified symbols | 2712 |
+| Metadata source files | 44 |
+| Explicit contract declarations | 22 |
+| Explicitly classified symbols | 2610 |
 | Unclassified default symbols | 0 |
 
 ## Stability labels
 
 | Label | Symbols |
 | --- | --- |
-| <code>experimental</code> | 2711 |
+| <code>experimental</code> | 2609 |
 | <code>internal</code> | 1 |
 
 ## Scope contract
 
-The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2712 stable IDs with SHA-256 <code>baa46eed1c17944590453d90eda0c09455d5c6ad473021ed4cd3ec30b4a717d7</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
+The complete current inventory is <code>experimental</code> since <code>2022.1.0.wip</code>. The declaration pins 2610 stable IDs with SHA-256 <code>11e0d6dfc42245b828c45ec2de84b58562b021b88abc0e765205ef05a1f60b6d</code>; any symbol addition, removal, or stable-ID change fails generation until an owner reviews and updates both pins.
 
 The native-codegen surface is offered for evaluation only, and stays revision-pinned until supported release lines exist.<br>SymbolCount and InventorySha256 force owner review of every addition, removal or stable-ID change
 

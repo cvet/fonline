@@ -89,9 +89,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critteranimationcontext-movingback-f541d52607"></a>
 - [`symbol-script-enum-value-critteranimationcontext-movingback-f541d52607`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteranimationcontext-movingback-f541d52607)
 
-<a id="symbol-script-enum-value-critteranimationcontext-preview-6497cd6909"></a>
-- [`symbol-script-enum-value-critteranimationcontext-preview-6497cd6909`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteranimationcontext-preview-6497cd6909)
-
 <a id="symbol-script-enum-value-critteranimationcontext-turnleft-9d2005b845"></a>
 - [`symbol-script-enum-value-critteranimationcontext-turnleft-9d2005b845`](../../en/reference/script-api/types.md#symbol-script-enum-value-critteranimationcontext-turnleft-9d2005b845)
 
@@ -200,9 +197,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-critterproperty-lightsource-ea4d6f5d75"></a>
 - [`symbol-script-enum-value-critterproperty-lightsource-ea4d6f5d75`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-lightsource-ea4d6f5d75)
 
-<a id="symbol-script-enum-value-critterproperty-lookdistance-ef101f8e7b"></a>
-- [`symbol-script-enum-value-critterproperty-lookdistance-ef101f8e7b`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-lookdistance-ef101f8e7b)
-
 <a id="symbol-script-enum-value-critterproperty-mapid-b847ec3015"></a>
 - [`symbol-script-enum-value-critterproperty-mapid-b847ec3015`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-mapid-b847ec3015)
 
@@ -217,9 +211,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-critterproperty-multihex-351af1112c"></a>
 - [`symbol-script-enum-value-critterproperty-multihex-351af1112c`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-multihex-351af1112c)
-
-<a id="symbol-script-enum-value-critterproperty-nameoffset-c4385905d4"></a>
-- [`symbol-script-enum-value-critterproperty-nameoffset-c4385905d4`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-nameoffset-c4385905d4)
 
 <a id="symbol-script-enum-value-critterproperty-none-6c1bb2dd08"></a>
 - [`symbol-script-enum-value-critterproperty-none-6c1bb2dd08`](../../en/reference/script-api/types.md#symbol-script-enum-value-critterproperty-none-6c1bb2dd08)
@@ -416,9 +407,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-effecttype-crittersprite-42301d9fb1"></a>
 - [`symbol-script-enum-value-effecttype-crittersprite-42301d9fb1`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-crittersprite-42301d9fb1)
 
-<a id="symbol-script-enum-value-effecttype-flushfog-0e4ceb6b80"></a>
-- [`symbol-script-enum-value-effecttype-flushfog-0e4ceb6b80`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-flushfog-0e4ceb6b80)
-
 <a id="symbol-script-enum-value-effecttype-flushlight-643fc54691"></a>
 - [`symbol-script-enum-value-effecttype-flushlight-643fc54691`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-flushlight-643fc54691)
 
@@ -430,9 +418,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-effecttype-flushrendertarget-d350da9412"></a>
 - [`symbol-script-enum-value-effecttype-flushrendertarget-d350da9412`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-flushrendertarget-d350da9412)
-
-<a id="symbol-script-enum-value-effecttype-fog-f2291da8d0"></a>
-- [`symbol-script-enum-value-effecttype-fog-f2291da8d0`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-fog-f2291da8d0)
 
 <a id="symbol-script-enum-value-effecttype-font-7ae8501af6"></a>
 - [`symbol-script-enum-value-effecttype-font-7ae8501af6`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-font-7ae8501af6)
@@ -454,9 +439,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-effecttype-primitive-36d6f3c8d6"></a>
 - [`symbol-script-enum-value-effecttype-primitive-36d6f3c8d6`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-primitive-36d6f3c8d6)
-
-<a id="symbol-script-enum-value-effecttype-rainsprite-fb160a2175"></a>
-- [`symbol-script-enum-value-effecttype-rainsprite-fb160a2175`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-rainsprite-fb160a2175)
 
 <a id="symbol-script-enum-value-effecttype-roofsprite-560a72f7b0"></a>
 - [`symbol-script-enum-value-effecttype-roofsprite-560a72f7b0`](../../en/reference/script-api/types.md#symbol-script-enum-value-effecttype-roofsprite-560a72f7b0)
@@ -630,9 +612,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904"></a>
 - [`symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-framespersecond-f4ebb7f904)
-
-<a id="symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7"></a>
-- [`symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-historyrecordsid-55976a5ca7)
 
 <a id="symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02"></a>
 - [`symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02`](../../en/reference/script-api/types.md#symbol-script-enum-value-gameproperty-lastentityid-ea6bcc0f02)
@@ -1896,17 +1875,11 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-itemproperty-static-8e7c73113d"></a>
 - [`symbol-script-enum-value-itemproperty-static-8e7c73113d`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-static-8e7c73113d)
 
-<a id="symbol-script-enum-value-itemproperty-staticscript-1fcfa22310"></a>
-- [`symbol-script-enum-value-itemproperty-staticscript-1fcfa22310`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-staticscript-1fcfa22310)
-
 <a id="symbol-script-enum-value-itemproperty-tilelayer-0255036e37"></a>
 - [`symbol-script-enum-value-itemproperty-tilelayer-0255036e37`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-tilelayer-0255036e37)
 
 <a id="symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f"></a>
 - [`symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-triggerpolicy-8df586a72f)
-
-<a id="symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9"></a>
-- [`symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9`](../../en/reference/script-api/types.md#symbol-script-enum-value-itemproperty-triggerscript-66589ee8c9)
 
 <a id="symbol-script-enum-keycode-5908ee7ee0"></a>
 - [`symbol-script-enum-keycode-5908ee7ee0`](../../en/reference/script-api/types.md#symbol-script-enum-keycode-5908ee7ee0)
@@ -2308,9 +2281,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b"></a>
 - [`symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-explicitlypersistent-562516f64b)
 
-<a id="symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5"></a>
-- [`symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-globaldaycolor-39aa9726e5)
-
 <a id="symbol-script-enum-value-mapproperty-globaldaylightcapacity-a6ed70ff17"></a>
 - [`symbol-script-enum-value-mapproperty-globaldaylightcapacity-a6ed70ff17`](../../en/reference/script-api/types.md#symbol-script-enum-value-mapproperty-globaldaylightcapacity-a6ed70ff17)
 
@@ -2479,9 +2449,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-enum-value-playerproperty-explicitlypersistent-adaa853ee2"></a>
 - [`symbol-script-enum-value-playerproperty-explicitlypersistent-adaa853ee2`](../../en/reference/script-api/types.md#symbol-script-enum-value-playerproperty-explicitlypersistent-adaa853ee2)
-
-<a id="symbol-script-enum-value-playerproperty-lastcontrolledcritterid-58dcfaa8b1"></a>
-- [`symbol-script-enum-value-playerproperty-lastcontrolledcritterid-58dcfaa8b1`](../../en/reference/script-api/types.md#symbol-script-enum-value-playerproperty-lastcontrolledcritterid-58dcfaa8b1)
 
 <a id="symbol-script-enum-value-playerproperty-loggedin-9f0071c013"></a>
 - [`symbol-script-enum-value-playerproperty-loggedin-9f0071c013`](../../en/reference/script-api/types.md#symbol-script-enum-value-playerproperty-loggedin-9f0071c013)
@@ -3019,64 +2986,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 <a id="symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30"></a>
 - [`symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-contentupdatesourcestate-gettransport-a0ad363f30)
 
-<a id="symbol-script-ref-type-client-foglayer-ca9e4bd2e0"></a>
-- [`symbol-script-ref-type-client-foglayer-ca9e4bd2e0`](../../en/reference/script-api/types.md#symbol-script-ref-type-client-foglayer-ca9e4bd2e0)
-
-### <code>FogLayer</code>
-
-Continue with the [canonical reference](../../en/reference/script-api/types.md).
-
-<a id="symbol-script-ref-field-client-foglayer-centercolor-66aec91629"></a>
-- [`symbol-script-ref-field-client-foglayer-centercolor-66aec91629`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-centercolor-66aec91629)
-
-<a id="symbol-script-ref-field-client-foglayer-checkshootblocks-e012c92996"></a>
-- [`symbol-script-ref-field-client-foglayer-checkshootblocks-e012c92996`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-checkshootblocks-e012c92996)
-
-<a id="symbol-script-ref-field-client-foglayer-clearradius-0f48f732b9"></a>
-- [`symbol-script-ref-field-client-foglayer-clearradius-0f48f732b9`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-clearradius-0f48f732b9)
-
-<a id="symbol-script-ref-field-client-foglayer-depth-a0585e97f9"></a>
-- [`symbol-script-ref-field-client-foglayer-depth-a0585e97f9`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-depth-a0585e97f9)
-
-<a id="symbol-script-ref-method-client-foglayer-dispose-8c3f918bb0"></a>
-- [`symbol-script-ref-method-client-foglayer-dispose-8c3f918bb0`](../../en/reference/script-api/types.md#symbol-script-ref-method-client-foglayer-dispose-8c3f918bb0)
-
-<a id="symbol-script-ref-field-client-foglayer-disposed-b2c82deb26"></a>
-- [`symbol-script-ref-field-client-foglayer-disposed-b2c82deb26`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-disposed-b2c82deb26)
-
-<a id="symbol-script-ref-field-client-foglayer-distance-9fee9d1665"></a>
-- [`symbol-script-ref-field-client-foglayer-distance-9fee9d1665`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-distance-9fee9d1665)
-
-<a id="symbol-script-ref-field-client-foglayer-edgenoise-fbc772aafe"></a>
-- [`symbol-script-ref-field-client-foglayer-edgenoise-fbc772aafe`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-edgenoise-fbc772aafe)
-
-<a id="symbol-script-ref-field-client-foglayer-enabled-2e4e62bb01"></a>
-- [`symbol-script-ref-field-client-foglayer-enabled-2e4e62bb01`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-enabled-2e4e62bb01)
-
-<a id="symbol-script-ref-field-client-foglayer-extralength-3803cc526c"></a>
-- [`symbol-script-ref-field-client-foglayer-extralength-3803cc526c`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-extralength-3803cc526c)
-
-<a id="symbol-script-ref-field-client-foglayer-originhex-6513d5fdfc"></a>
-- [`symbol-script-ref-field-client-foglayer-originhex-6513d5fdfc`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-originhex-6513d5fdfc)
-
-<a id="symbol-script-ref-field-client-foglayer-ovalroundness-dc3f725a09"></a>
-- [`symbol-script-ref-field-client-foglayer-ovalroundness-dc3f725a09`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-ovalroundness-dc3f725a09)
-
-<a id="symbol-script-ref-field-client-foglayer-overlaycolor-0fdfc03c3a"></a>
-- [`symbol-script-ref-field-client-foglayer-overlaycolor-0fdfc03c3a`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-overlaycolor-0fdfc03c3a)
-
-<a id="symbol-script-ref-field-client-foglayer-radius-eb42a86ed9"></a>
-- [`symbol-script-ref-field-client-foglayer-radius-eb42a86ed9`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-radius-eb42a86ed9)
-
-<a id="symbol-script-ref-field-client-foglayer-tintcolor-c70cc3b886"></a>
-- [`symbol-script-ref-field-client-foglayer-tintcolor-c70cc3b886`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-tintcolor-c70cc3b886)
-
-<a id="symbol-script-ref-field-client-foglayer-traced-326294b00d"></a>
-- [`symbol-script-ref-field-client-foglayer-traced-326294b00d`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-traced-326294b00d)
-
-<a id="symbol-script-ref-field-client-foglayer-transitionduration-15bf608354"></a>
-- [`symbol-script-ref-field-client-foglayer-transitionduration-15bf608354`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-foglayer-transitionduration-15bf608354)
-
 <a id="symbol-script-ref-type-client-mapspriteholder-413b842993"></a>
 - [`symbol-script-ref-type-client-mapspriteholder-413b842993`](../../en/reference/script-api/types.md#symbol-script-ref-type-client-mapspriteholder-413b842993)
 
@@ -3214,34 +3123,6 @@ Continue with the [canonical reference](../../en/reference/script-api/types.md).
 
 <a id="symbol-script-ref-method-server-serverimage-getsize-091a93fd2c"></a>
 - [`symbol-script-ref-method-server-serverimage-getsize-091a93fd2c`](../../en/reference/script-api/types.md#symbol-script-ref-method-server-serverimage-getsize-091a93fd2c)
-
-<a id="symbol-script-ref-type-client-spritepattern-338f66b808"></a>
-- [`symbol-script-ref-type-client-spritepattern-338f66b808`](../../en/reference/script-api/types.md#symbol-script-ref-type-client-spritepattern-338f66b808)
-
-### <code>SpritePattern</code>
-
-Continue with the [canonical reference](../../en/reference/script-api/types.md).
-
-<a id="symbol-script-ref-field-client-spritepattern-checktileproperty-8d1164a505"></a>
-- [`symbol-script-ref-field-client-spritepattern-checktileproperty-8d1164a505`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-checktileproperty-8d1164a505)
-
-<a id="symbol-script-ref-field-client-spritepattern-everyhex-f07074e9c8"></a>
-- [`symbol-script-ref-field-client-spritepattern-everyhex-f07074e9c8`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-everyhex-f07074e9c8)
-
-<a id="symbol-script-ref-field-client-spritepattern-expectedtilepropertyvalue-ebb444a6d9"></a>
-- [`symbol-script-ref-field-client-spritepattern-expectedtilepropertyvalue-ebb444a6d9`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-expectedtilepropertyvalue-ebb444a6d9)
-
-<a id="symbol-script-ref-method-client-spritepattern-finish-7ab7254fd1"></a>
-- [`symbol-script-ref-method-client-spritepattern-finish-7ab7254fd1`](../../en/reference/script-api/types.md#symbol-script-ref-method-client-spritepattern-finish-7ab7254fd1)
-
-<a id="symbol-script-ref-field-client-spritepattern-finished-2c8e196fef"></a>
-- [`symbol-script-ref-field-client-spritepattern-finished-2c8e196fef`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-finished-2c8e196fef)
-
-<a id="symbol-script-ref-field-client-spritepattern-interactwithroof-7b8d8d5f3e"></a>
-- [`symbol-script-ref-field-client-spritepattern-interactwithroof-7b8d8d5f3e`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-interactwithroof-7b8d8d5f3e)
-
-<a id="symbol-script-ref-field-client-spritepattern-tileproperty-3b60dd55dd"></a>
-- [`symbol-script-ref-field-client-spritepattern-tileproperty-3b60dd55dd`](../../en/reference/script-api/types.md#symbol-script-ref-field-client-spritepattern-tileproperty-3b60dd55dd)
 
 <a id="symbol-script-ref-type-common-timeeventcontext-96e913190c"></a>
 - [`symbol-script-ref-type-common-timeeventcontext-96e913190c`](../../en/reference/script-api/types.md#symbol-script-ref-type-common-timeeventcontext-96e913190c)

@@ -222,7 +222,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         }
     }};
 
-    int32_t base_look {cr->GetLookDistance()};
+    int32_t base_scale {cr->GetScaleFactor()};
 
     SECTION("RepeatingEventFiresAndReschedules")
     {
@@ -232,7 +232,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         backdate_all_events();
         server->TimeEventMngr.ProcessTimeEvents();
 
-        CHECK(cr->GetLookDistance() == base_look + 1);
+        CHECK(cr->GetScaleFactor() == base_scale + 1);
         // A repeating event survives its own firing and is pushed into the future
         CHECK(cr->HasTimeEvents());
 
@@ -249,7 +249,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         backdate_all_events();
         server->TimeEventMngr.ProcessTimeEvents();
 
-        CHECK(cr->GetLookDistance() == base_look + 1);
+        CHECK(cr->GetScaleFactor() == base_scale + 1);
         CHECK_FALSE(cr->HasTimeEvents());
     }
 
@@ -264,7 +264,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         backdate_all_events();
         server->TimeEventMngr.ProcessTimeEvents();
 
-        CHECK(cr->GetLookDistance() == base_look + 1000);
+        CHECK(cr->GetScaleFactor() == base_scale + 1000);
         // A callback that throws must not keep rescheduling itself
         CHECK_FALSE(cr->HasTimeEvents());
     }
@@ -276,7 +276,7 @@ TEST_CASE("AngelScriptTimeEventManagerFiresScriptCallbacks")
         backdate_all_events();
         auto next_delay {server->TimeEventMngr.FireAndAdvance(cr, event_id)};
 
-        CHECK(cr->GetLookDistance() == base_look + 1);
+        CHECK(cr->GetScaleFactor() == base_scale + 1);
         REQUIRE(next_delay.has_value());
         CHECK(next_delay.value() > timespan::zero);
 

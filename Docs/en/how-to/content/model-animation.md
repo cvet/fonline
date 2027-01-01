@@ -34,7 +34,7 @@ Use [Model Format](model-format.md) for the complete `.fo3d` language, FBX/OBJ i
 
 Native `CritterStateAnim` and `CritterActionAnim` declare only `None = 0`. Other values, their names and their gameplay meaning belong to project metadata; numeric pairs in the examples are project-owned.
 
-`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` selects identifiers and playback independently. `CritterAnimationContext` reports Default, Moving, MovingBack, TurnLeft, TurnRight, Action or Preview; the editor preview path consumes its configured pair directly. Direction and body rotation remain generic geometry. The engine never substitutes a named walk/run/idle/death action based on an identifier or critter condition.
+`OnCritterAnimationPlaybackInit(cr, stateAnim&, actionAnim&, contextItem, context, movingSpeed, flags&, normalizedPosition&, speed&)` selects identifiers and playback independently. `CritterAnimationContext` reports Default, Moving, MovingBack, TurnLeft, TurnRight or Action. The tools show a critter outside a map in its [resting pose](#resting-pose) without calling the subscriber. Direction and body rotation remain generic geometry. The engine never substitutes a named walk/run/idle/death action based on an identifier or critter condition.
 
 `movingSpeed` is the movement plan speed, divided by model scale for 3D playback. Network catch-up advances movement time separately. `CritterAnimationFlags::Freeze` holds `normalizedPosition` in [0,1]; `Movement` aligns 2D sprite frames and visual offsets with world movement, irrespective of the action number. Freeze takes precedence. The requested speed must be finite and positive and multiplies authored clip speed and instance/global playback adjustments. Queued frozen actions remain selected until stopped; ordinary queued actions play once. Projects choose condition-specific poses and walk/run thresholds in their subscriber.
 
@@ -45,8 +45,6 @@ For a queued action, a selection, sprite-resolution, or processing callback can 
 During a direction change, an animation-selection callback can also unload the map or replace the model. The active actor and model remain alive until the callback returns, and the interrupted direction change stops before firing another selection for a destroyed actor.
 
 A non-frozen turn completes after the remaining clip duration from its selected normalized start. Changing its speed updates the completion deadline from its current position.
-
-`Animation.PreviewStateAnim` and `Animation.PreviewActionAnim` default to 0/0. Mapper and AnimationViewer use this exact pair. `ModelInfoBaker` prefers its bounds, then the first available clip bounds (or static bounds without clips); no numeric pair is recognized as an idle posture. The baking report counts exact selections as `viewBoundsPreview`. Projects that require a familiar preview must configure its pair explicitly.
 
 ## Authored clip events
 
@@ -104,13 +102,14 @@ per missed cycle.
 
 Only the current track of a controller reaches events; a track fading out during a
 transition does not, so a clip change never repeats an event. While the movement
-overlay plays (a model with `RotationBone`), an event whose bone is one of
-`Render.LegBones` comes from the movement track, because the legs follow its pose;
-every other event comes from the body track. The same leg event of a body clip is
-therefore not repeated, and a step still arrives while the body plays another
-action. A model instance reports the reached events of its own clips through its
-animation-event callback; the client forwards those of critter models to the
-script event `OnCritterAnimationEvent`.
+overlay plays (a model with `RotationBone`), the movement clip poses the bones
+outside the turned part: those that are neither a rotation bone nor below one,
+normally the pelvis and the legs. An event of such a bone comes from the movement
+track; every other event, including one without a bone, comes from the body track.
+The same leg event of a body clip is therefore not repeated, and a step still
+arrives while the body plays another action. A model instance reports the reached
+events of its own clips through its animation-event callback; the client forwards
+those of critter models to the script event `OnCritterAnimationEvent`.
 
 A negative elapsed step retains the existing backward clock and endpoint event
 evaluation; it does not reconstruct removed events or reach clip events.
@@ -154,6 +153,14 @@ effective_duration_ms = round((clip_duration_seconds / AnimSpeed) * 1000)
 ```
 
 For example, a 1-second clip with `AnimSpeed ... 2` produces `500 ms`. The unrounded result must be finite, greater than zero, and no larger than the signed 32-bit millisecond maximum. A positive sub-millisecond result that rounds to zero is rejected. Runtime movement-speed scaling is applied separately while the client plays an animation and is not baked into this value.
+
+### Resting pose
+
+The first `Anim` entry with a positive clip duration is the resting pose of the model. Entries of a template count at the place of its `Include`. The critter previews of the Mapper, the Animation Viewer between clips and the figure of the Geometry Viewer show this clip. No numeric pair is recognized as an idle posture. A description without clips shows its bind pose. A critter on a map plays the clips that the project selects, in the Mapper as in the game.
+
+The baker writes the bounds of the resting clip as the view bounds of the model; without clips these are the bounds of the static geometry. View bounds frame the model in the interface and anchor the name over its head.
+
+Declare the resting clip first. When a description declares clips above the `Include` of its template, repeat the resting clip above them: the first of two equal tuples wins.
 
 ### Source conversion and geometry exceptions
 
@@ -207,7 +214,7 @@ With a 1-second base clip, input `(0, 3)` resolves once to `(1, 5)` and therefor
 4. materializes input tuples with the one-step alias rules above;
 5. writes model sections in deterministic source-path order.
 
-The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations, and `Events` carries the clip events of each pair with their cycle phases. Bounds schema version 2 also carries aggregate model bounds, project-selected preview view bounds, and parallel per-animation bounds arrays. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
+The generated metadata file uses one section per concrete model path. Parallel `StateAnimations`, `ActionAnimations`, and `DurationsMs` arrays carry the effective durations, and `Events` carries the clip events of each pair with their cycle phases. Bounds schema version 2 also carries aggregate model bounds, the view bounds of the [resting clip](#resting-pose), and parallel per-animation bounds arrays in the order of the `Anim` entries. Both that representation and the model-info/rig byte streams are private baker/runtime contracts. Game scripts must use typed engine methods instead of reading them.
 
 The behavior does not branch on resource `PackName`: any resource pack that selects `ModelInfo` can produce the table. Put the resulting pack on every runtime side that calls the common duration API. A common setup ships model metadata to server and client while keeping client-only mesh, texture, and rendering assets in client packs.
 
@@ -242,6 +249,41 @@ On the client, `Game.OnCritterAnimationEvent(cr, eventName, boneName)` runs when
 authored event; `boneName` is empty for an event without a point. Use `Critter.GetBonePos` with that bone for the
 event position, and `Critter.GetBodyAngle` for the drawn body direction, which already includes the turn of a model
 walking backwards.
+
+`Game.OnCritterAnimationDrivenBone(cr, boneName, elapsed, bodyTurn, angle&)` asks for the angle of a
+[`DrivenBone`](model-format.md#mounted-riders-ik-and-driven-bones). It runs on the client and in the Mapper for the
+own model of a critter, once per driven bone in the order of the description, before every pose that advances time.
+`angle` is in degrees, starts at zero for a new model and then keeps its last value; the limit from the description
+applies only to the pose, and a non-finite value is an error. `bodyTurn` is the turn that the body still has to make
+toward its new direction, in degrees, positive to the left. Models in AnimationViewer and other previews, item pictures
+and attached child models have no critter to ask for, so their driven bones keep the clip pose. So do the bones of a
+critter when no handler sets the angle.
+
+The body makes most of its turn in a fraction of a second. A wheel that copied the remaining turn would only flick, so
+let it follow a growing turn quickly and return slowly:
+
+```csharp
+[ModuleInit]
+internal static void InitVehicleSteering()
+{
+    Game.OnCritterAnimationDrivenBone.Subscribe(OnCritterAnimationDrivenBone);
+}
+
+// The wheel closes the gap to the body turn with a time constant, short for a growing turn and long for the return
+[Event]
+internal static void OnCritterAnimationDrivenBone([RequiresCover] Critter cr, hstring boneName, timespan elapsed, float bodyTurn, ref float angle)
+{
+    bool growing = MathF.Abs(bodyTurn) > MathF.Abs(angle) || bodyTurn * angle < 0.0f;
+    float responseSeconds = growing ? 0.05f : 0.3f;
+    float elapsedSeconds = elapsed.nanoseconds / 1_000_000_000.0f;
+
+    angle += (bodyTurn - angle) * (1.0f - MathF.Exp(-elapsedSeconds / responseSeconds));
+}
+```
+
+Subscribe in code compiled for the client and the Mapper (`#if CLIENT || MAPPER` in C#). Step by `elapsed`, because the
+time between poses varies. Choose the law by `boneName` when the bones of one model move differently, and read
+properties of the critter when the angle does not depend on the body turn, as for a turret that follows a target.
 
 The client/mapper-only `Critter.GetModelAnimDuration(state, action)` is a different boundary. It asks the currently loaded 3D model instance, uses the converted runtime clip/controller metadata, and may continue through the client's configured cross-model animation-substitute path. It returns zero for a non-model critter or unresolved animation and throws when 3D support is not built. Use the common `Game` method when server and client need the same baked local-model duration; use the `Critter` method when code specifically needs the rendered instance's client result.
 
@@ -314,6 +356,7 @@ Update this guide, its focused test, the documentation manifest, and external ev
 - one-step alias lookup, duration materialization, bounds output, pack distribution, or startup registration;
 - `Game.GetModelAnimDuration`, `Critter.GetModelAnimDuration`, substitutions, or zero-result behavior;
 - the `AnimationEvents` grammar, event storage in the rig or metadata, event emission or `OnCritterAnimationEvent`;
+- rotation and driven bones, the set of bones that the movement overlay poses, or `OnCritterAnimationDrivenBone`;
 - a pinned Last Frontier or TLA revision that changes the cited evidence files.
 
 Re-run the source-derived checks before editing prose. An incoming project commit may be evidence of a practice or migration need, but it is never sufficient proof of Engine behavior by itself.

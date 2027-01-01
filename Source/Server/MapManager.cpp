@@ -27,7 +27,7 @@ void MapManager::LoadFromResources()
     FO_TRACE_ZONE(Map);
 
     for (const auto& [setting_name, grid_type] : array<pair<string_view, string_view>, 2> {{{SettingNames::Server_ProtoMapGridType, _engine->Settings->Server.ProtoMapGridType}, {SettingNames::Server_MapInstanceGridType, _engine->Settings->Server.MapInstanceGridType}}}) {
-        if (grid_type != "Static" && grid_type != "Chunked" && grid_type != "Dynamic") {
+        if (!grid_type.empty() && grid_type != "Static" && grid_type != "Chunked" && grid_type != "Dynamic") {
             throw SettingsException("Unknown server map grid type; expected Static, Chunked or Dynamic", setting_name, grid_type);
         }
     }
@@ -39,31 +39,6 @@ void MapManager::LoadFromResources()
 
         if (!_engine->GetProtoMap(map_pid)) {
             throw MapManagerException("Map proto not found for static map", map_pid);
-        }
-    }
-}
-
-void MapManager::BindStaticItemScripts(string_view map_name, ptr<StaticItem> item)
-{
-    if (auto static_script {item->GetStaticScript()}) {
-        item->StaticScriptFunc = _engine->FindFunc<bool, ptr<Critter>, ptr<StaticItem>, nptr<Item>, any_t>(static_script);
-
-        if (!item->StaticScriptFunc) {
-            throw MapManagerException("Can't bind static item function", map_name, static_script);
-        }
-        if (!item->StaticScriptFunc.HasAttribute("ItemStatic")) {
-            throw MapManagerException("Static item function missing [[ItemStatic]] attribute", map_name, static_script);
-        }
-    }
-
-    if (auto trigger_script {item->GetTriggerScript()}) {
-        item->TriggerScriptFunc = _engine->FindFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir>(trigger_script);
-
-        if (!item->TriggerScriptFunc) {
-            throw MapManagerException("Can't bind static item trigger function", map_name, trigger_script);
-        }
-        if (!item->TriggerScriptFunc.HasAttribute("ItemTrigger")) {
-            throw MapManagerException("Static item trigger function missing [[ItemTrigger]] attribute", map_name, trigger_script);
         }
     }
 }
@@ -196,8 +171,6 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
                     AssignStaticItemFootprint(item, map_size);
                 }
 
-                BindStaticItemScripts(map_proto->GetName(), item);
-
                 // Sort
                 if (item->GetStatic()) {
                     FO_VERIFY_AND_THROW(item->GetOwnership() == ItemOwnership::MapHex, "Item is not placed on map hex");
@@ -215,7 +188,7 @@ auto MapManager::ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<Stat
 
     // Scroll blocks
     irect32 scroll_area {map_proto->GetScrollAxialArea()};
-    int32_t scroll_block_size {_engine->Settings->Hex.ScrollBlockSize};
+    int32_t scroll_block_size {_engine->Settings->Geometry.ScrollBorderBlockHexes};
 
     if (!scroll_area.is_zero()) {
         for (mcoord_t hx {0}; hx < map_size.width; hx++) {
@@ -462,7 +435,6 @@ auto MapManager::LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>
 
         auto item {safe_alloc::make_refcounted<StaticItem>(_engine, item_ids[i], item_proto, make_nptr(&item_props))};
         item->SetEntityLock(nullptr);
-        BindStaticItemScripts(source_item->GetSourceMap(), item);
         items.emplace_back(std::move(item));
     }
 
@@ -1290,12 +1262,12 @@ auto MapManager::FindPath(ptr<const Map> map, nptr<const Critter> from_cr, mpos 
     settings.ToHex = to_hex;
     settings.ToHexOffset = to_hex_offset;
     settings.MapSize = map->GetSize();
-    settings.MaxLength = max_length != 0 ? std::min(max_length, _engine->Settings->Geometry.MaxPathFindLength) : _engine->Settings->Geometry.MaxPathFindLength;
-    settings.EnclosureProbeLimit = _engine->Settings->Geometry.PathFindEnclosureProbe;
-    settings.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
+    settings.MaxLength = max_length != 0 ? std::min(max_length, _engine->Settings->Movement.MaxPathFindLength) : _engine->Settings->Movement.MaxPathFindLength;
+    settings.EnclosureProbeLimit = _engine->Settings->Movement.PathFindEnclosureProbe;
+    settings.CritterDetour = _engine->Settings->Movement.PathFindCritterDetour;
     settings.Cut = cut;
     settings.Multihex = multihex;
-    settings.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
+    settings.FreeMovement = _engine->Settings->Movement.FreeMovement;
 
     settings.CheckHex = [&](mpos hex) -> HexBlockResult {
         if (!map->IsHexMovable(hex)) {
@@ -1340,10 +1312,10 @@ auto MapManager::FindPathToAny(ptr<const Map> map, nptr<const Critter> from_cr, 
     settings.FromHex = from_hex;
     settings.FromHexOffset = from_cr ? from_cr->GetHexOffset() : ipos16 {};
     settings.MapSize = map_size;
-    settings.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
-    settings.CritterDetour = _engine->Settings->Geometry.PathFindCritterDetour;
+    settings.MaxLength = _engine->Settings->Movement.MaxPathFindLength;
+    settings.CritterDetour = _engine->Settings->Movement.PathFindCritterDetour;
     settings.Multihex = multihex;
-    settings.FreeMovement = _engine->Settings->Geometry.MapFreeMovement;
+    settings.FreeMovement = _engine->Settings->Movement.FreeMovement;
     settings.CheckTarget = [&target_hex_set](mpos hex) { return target_hex_set.contains(hex); };
     settings.CheckHex = [&](mpos hex) -> HexBlockResult {
         if (!map->IsHexMovable(hex)) {
@@ -1371,7 +1343,7 @@ auto MapManager::FindReachableHexes(ptr<const Map> map, mpos from_hex, const_spa
     FindReachableInput settings {};
     settings.FromHex = from_hex;
     settings.MapSize = map->GetSize();
-    settings.MaxLength = _engine->Settings->Geometry.MaxPathFindLength;
+    settings.MaxLength = _engine->Settings->Movement.MaxPathFindLength;
     settings.TargetHexes = target_hexes;
 
     // A critter or a gag the callback lets through makes a route dearer, never impossible, so only blockers are asked
@@ -1567,6 +1539,7 @@ void MapManager::Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, op
             cr->MarkPlacedByGame();
             cr->Send_Teleport(cr, start_hex);
             cr->Broadcast_Teleport(start_hex);
+            RemoveOutOfSight(map, cr);
             cr->ClearVisibleEnitites();
             cr->Send_Moving(cr);
 
@@ -2005,21 +1978,7 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
     ValidateEntityAccess(cr);
     ValidateEntityAccess(target);
 
-    auto vis_mode {IsCritterSeeCritter(map, cr, target)};
-
-    if (vis_mode == CritterVisibilityMode::None && target->HasAttachedCritters()) {
-        for (auto& attached_cr : target->GetAttachedCritters()) {
-            FO_VERIFY_AND_THROW(attached_cr->GetMapId() == map->GetId(), "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), attached_cr->GetMapId(), map->GetId());
-
-            auto attached_mode {IsCritterSeeCritter(map, cr, attached_cr)};
-
-            if (attached_mode != CritterVisibilityMode::None) {
-                vis_mode = attached_mode;
-                break;
-            }
-        }
-    }
-
+    auto vis_mode {GetCritterLook(map, cr, target)};
     bool is_see {vis_mode != CritterVisibilityMode::None};
 
     if (is_see) {
@@ -2054,6 +2013,64 @@ void MapManager::ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> 
             cr->OnCritterDisappeared.Fire(target);
         }
     }
+}
+
+// The client keeps everything it was told of until it loads another map, so what the new place does not show
+// is taken away here. What stays in sight is announced anew later
+void MapManager::RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr)
+{
+    ValidateEntityAccess(map);
+    ValidateEntityAccess(cr);
+
+    if (!cr->HasPlayer()) {
+        return;
+    }
+
+    for (ptr<Critter> target : copy_hold_ref(cr->GetCritters(CritterSeeType::WhoISee, CritterFindType::Any))) {
+        if (!target->IsDestroying() && GetCritterLook(map, cr, target) != CritterVisibilityMode::None) {
+            continue;
+        }
+
+        if (target->RemoveVisibleCritter(cr)) {
+            cr->Send_RemoveCritter(target);
+        }
+    }
+
+    vector<ident_t> item_ids {cr->GetVisibleItems().begin(), cr->GetVisibleItems().end()};
+
+    for (ident_t item_id : item_ids) {
+        auto item {map->GetItem(item_id)};
+
+        if (!item || cr->CanSeeItemOnMap(item)) {
+            continue;
+        }
+
+        if (cr->RemoveVisibleItem(item_id)) {
+            cr->Send_RemoveItemFromMap(item);
+        }
+    }
+}
+
+// A critter that carries others is seen as long as one of them is
+auto MapManager::GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode
+{
+    auto vis_mode {IsCritterSeeCritter(map, cr, target)};
+
+    if (vis_mode != CritterVisibilityMode::None || !target->HasAttachedCritters()) {
+        return vis_mode;
+    }
+
+    for (auto& attached_cr : target->GetAttachedCritters()) {
+        FO_VERIFY_AND_THROW(attached_cr->GetMapId() == map->GetId(), "Attached critter is on a different map than its visibility target", target->GetId(), attached_cr->GetId(), attached_cr->GetMapId(), map->GetId());
+
+        auto attached_mode {IsCritterSeeCritter(map, cr, attached_cr)};
+
+        if (attached_mode != CritterVisibilityMode::None) {
+            return attached_mode;
+        }
+    }
+
+    return CritterVisibilityMode::None;
 }
 
 auto MapManager::IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode

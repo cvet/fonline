@@ -692,8 +692,7 @@
             "SECTION(\"BakesFofrmFrameOffsetsAsDrawPlacement\")",
             "SECTION(\"BakesFofrmFrameOffsetsPerReferenceBeforeFlattening\")",
             "SECTION(\"PreservesFofrmFrameOffsetsThroughMeshCropping\")",
-            "SECTION(\"RejectsInvalidFofrmFrameOffsets\")",
-            "SECTION(\"RejectsIndexedFofrmFrameDeltasBeforeAlias\")"
+            "SECTION(\"RejectsInvalidFofrmFrameOffsets\")"
           ]
         }
       ]
@@ -757,7 +756,7 @@
           "path": "Source/Tests/Test_ImageBaker.cpp",
           "anchors": [
             "SECTION(\"BakesFofrmFrameSizesBeforeFlattening\")",
-            "SECTION(\"RejectsResizeListsWithoutReferencesAndLegacyAlias\")"
+            "SECTION(\"RejectsResizeListsWithoutReferences\")"
           ]
         }
       ]
@@ -809,7 +808,7 @@
       "syntax": "Source = Relative$Options.ext",
       "default": "absent; Frame/Frames composition",
       "stability": "experimental",
-      "requirement": "Root Source forwards the complete binary or FOFRM collection, preserving directions, sequence/frame offsets, movement and timing. Source and Frame/Frames are mutually exclusive. Root transforms default all existing directions; named sections may override transforms without repeating references. Authored Offset adds to the inherited sequence anchor. Explicit root Fps replaces inherited timing. Alias is rejected with a dated refusal.",
+      "requirement": "Root Source forwards the complete binary or FOFRM collection, preserving directions, sequence/frame offsets, movement and timing. Source and Frame/Frames are mutually exclusive. Root transforms default all existing directions; named sections may override transforms without repeating references. Authored Offset adds to the inherited sequence anchor. Explicit root Fps replaces inherited timing.",
       "rationale": "Whole-collection inheritance and selected Main-sequence composition have explicit, separate placement and timing rules.",
       "source": [
         {
@@ -823,8 +822,7 @@
         {
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
-            "FOFRM Source and Frame/Frames are mutually exclusive",
-            "FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, \"2026-12-31\")"
+            "FOFRM Source and Frame/Frames are mutually exclusive"
           ]
         }
       ]
@@ -1214,15 +1212,9 @@
           "anchors": [
             "TEST_CASE(\"FofrmMovement\")"
           ]
-        },
-        {
-          "path": "Source/Tools/ImageRecipe.cpp",
-          "anchors": [
-            "FO_TEMPORARY_COMPAT(FofrmLegacyMotionKeys, \"2026-12-31\");"
-          ]
         }
       ],
-      "requirement": "Explicit signed int16 pair replaces Motion on every expanded frame; absence preserves imported motion. Independent of Offset/FrameOffsets and bitmap transforms. Legacy Move/FrameMoves keys are refused before Source resolution with FofrmLegacyMotionKeys temporary compatibility marker.",
+      "requirement": "Explicit signed int16 pair replaces Motion on every expanded frame; absence preserves imported motion. Independent of Offset/FrameOffsets and bitmap transforms.",
       "rationale": "Transform order and source-reference cardinality are explicit."
     },
     {
@@ -1556,7 +1548,7 @@
         {
           "path": "Source/Common/Common.h",
           "anchors": [
-            "MigrationRule Version 0 0 107"
+            "MigrationRule Version 0 0 108"
           ]
         }
       ]
@@ -1943,7 +1935,7 @@
       "id": "image-format.runtime.atlas",
       "name": "Atlas upload, polygon draw, border, and hit mask",
       "stability": "experimental",
-      "requirement": "Positive-size RGBA frames are placed in the requested AtlasType, uploaded with duplicated one-pixel filtering edges, and converted to a SpriteHitValue hit mask. Ordinary full-image draws submit the baked indexed silhouette when present; crops, tiled and padded draws, fonts, blits, model sprites, and particles retain rectangular paths.",
+      "requirement": "Positive-size RGBA frames are placed in the requested AtlasType, uploaded with duplicated one-pixel filtering edges, and converted to a hit mask of the pixels whose alpha is above Render.SpriteHitAlphaThreshold. Ordinary full-image draws submit the baked indexed silhouette when present; crops, tiled and padded draws, fonts, blits, model sprites, and particles retain rectangular paths.",
       "rationale": "Mesh geometry changes fill and submission cost without changing atlas pixels, picking, logical scaling, or specialized rectangular rendering contracts.",
       "source": [
         {
@@ -2235,7 +2227,7 @@
       "id": "image-format.validation.fofrm-names",
       "name": "Canonical FOFRM names",
       "stability": "experimental",
-      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections or canonical DirAngle sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Alias is refused with a dated migration marker. Old Dir forms, named zero, Count, old frame/delta keys and unknown names fail; there is no fallback.",
+      "requirement": "Before source resolution, validate the unnamed root (direction 0), active-geometry nonzero HexDir/SquareDir sections or canonical DirAngle sections, exact PascalCase keys and field applicability. Source, Effect and Fps are root-only. Named zero and any other section or key name fail; there is no fallback.",
       "rationale": "Unmigrated names and misspellings must fail baking instead of silently applying defaults or bypassing checks through Source.",
       "source": [
         {
@@ -2248,18 +2240,13 @@
           "path": "Source/Tools/ImageRecipe.cpp",
           "anchors": [
             "FOFRM key requires a supported PascalCase name",
-            "Legacy FOFRM section; migrate direction zero to the unnamed section and use HexDir/SquareDir indexes",
-            "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed",
-            "FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, \"2026-12-31\");"
+            "FOFRM section requires HexDir/SquareDir or DirAngle and a supported nonzero index; direction zero is unnamed"
           ]
         },
         {
           "path": "Source/Tests/Test_ImageBaker.cpp",
           "anchors": [
-            "SECTION(\"RejectsNonPascalCaseFofrmKeys\")",
-            "SECTION(\"RejectsNonPascalCaseFofrmSectionsBeforeAlias\")",
-            "SECTION(\"RejectsNonPascalCaseFofrmKeysBeforeAlias\")",
-            "SECTION(\"RejectsFofrmDegreeSectionsBeforeAlias\")",
+            "SECTION(\"RejectsUnknownFofrmKeysInCanonicalDirectionBeforeAlias\")",
             "SECTION(\"RejectsFofrmNamedZeroAndInvalidDirectionIndexesBeforeAlias\")"
           ]
         }

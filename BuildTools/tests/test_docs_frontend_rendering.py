@@ -40,7 +40,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
 
     def test_backend_inventory_and_selection_match_live_source(self) -> None:
         header = self._read("Source/Frontend/Rendering.h")
-        application = self._read("Source/Frontend/Application.cpp")
+        rendering = self._read("Source/Frontend/Rendering.cpp")
         guide = self._read(GUIDE_PATH)
         enum_block = re.search(
             r"enum class RenderType : uint8_t\s*\{(?P<body>.*?)\n\};",
@@ -51,16 +51,16 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
         backend_names = re.findall(r"^\s{4}([A-Za-z0-9_]+),$", enum_block.group("body"), re.MULTILINE)
         self.assertEqual(
             backend_names,
-            ["Null", "OpenGL", "Direct3D", "Metal", "Vulkan", "SDLGpu"],
+            ["Null", "OpenGL", "Direct3D", "Vulkan", "SDLGpu"],
         )
 
         for backend in backend_names:
             self.assertIn(f"| `{backend}` |", guide)
 
-        self.assertIn("else if (Settings.Render.ForceMetal)", application)
-        self.assertIn('throw AppInitException("Metal renderer is not available");', application)
-        self.assertIn("else if (Settings.Render.ForceSDLGpu)", application)
-        self.assertIn("Direct Metal is a placeholder", guide)
+        for backend in backend_names[1:]:
+            self.assertIn(f'backend == "{backend}"', rendering)
+            self.assertIn(f"`Render.Backend = {backend}`", guide)
+
         self.assertIn("does not retry another backend", guide)
 
     def test_backend_build_flags_and_settings_are_documented(self) -> None:
@@ -75,11 +75,8 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             self.assertIn(f"`{option}`", guide)
 
         for setting in (
-            "ForceOpenGL",
-            "ForceDirect3D",
-            "ForceMetal",
-            "ForceVulkan",
-            "ForceSDLGpu",
+            "Backend",
+            "BackendDebug",
             "SDLGpuDriver",
         ):
             self.assertIn(f"Render, {setting}", settings)
@@ -188,7 +185,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
 
         guide = self._read(GUIDE_PATH)
         self.assertIn("## Embedding-project practices", guide)
-        self.assertIn("Keep every `Render.Force*` selector false", guide)
+        self.assertIn("Leave `Render.Backend` empty", guide)
         self.assertIn("Do not copy an older project's render block", guide)
         self.assertIn("advanced-profile overrides", guide)
 
@@ -209,7 +206,7 @@ class FrontendRenderingDocumentationTests(unittest.TestCase):
             "`MapSprite::SetBodyStrip(left, right, sortHex)`",
             "`SpriteManager::AcquireSceneBackground()`",
             "`Render.DrawWireframe`",
-            "`Render.ForceSDLGpu = True`",
+            "`Render.Backend = SDLGpu`",
         ):
             self.assertIn(contract, russian)
 

@@ -104,7 +104,7 @@ public sealed class ScriptFuncRegistrarAttribute : Attribute
 
 // Callback / codegen marker attributes mirroring the AngelScript `[[...]]` markers
 // (AngelScriptAttributes.cpp). They tag methods (or classes) for the managed runtime/baker to wire up —
-// time events, property getters/setters, remote calls, item triggers, etc. They are markers (no arguments);
+// time events, property getters/setters, remote calls, init scripts, etc. They are markers (no arguments);
 // AttributeTargets.All keeps them permissive across the targets they decorate. Markers for project-specific
 // extensions live in the embedding project, not here
 [EntryPointMarker]
@@ -143,19 +143,7 @@ public sealed class AdminRemoteCallAttribute : Attribute
 
 [EntryPointMarker]
 [AttributeUsage(AttributeTargets.All)]
-public sealed class ItemTriggerAttribute : Attribute
-{
-}
-
-[EntryPointMarker]
-[AttributeUsage(AttributeTargets.All)]
 public sealed class ItemInitAttribute : Attribute
-{
-}
-
-[EntryPointMarker]
-[AttributeUsage(AttributeTargets.All)]
-public sealed class ItemStaticAttribute : Attribute
 {
 }
 

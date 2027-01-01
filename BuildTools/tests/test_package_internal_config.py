@@ -40,19 +40,16 @@ def metadata_fixture(tmp_path: Path) -> tuple[Path, list[str]]:
         (configs / ('Metadata.fometa-' + role)).write_bytes(role.encode())
     (configs / 'shared.json').write_bytes(b'metadata-sidecar')
     for name in ('(Root)', 'Production', 'Development'):
-        profile_tag = name.strip('()').lower()
         (configs / (name + '.fomain-client')).write_text(
             'Common.GameName=' + name + '\n'
             'Common.ResourcesPath=Nested/Resources\n'
-            'Android.PackageName=com.fixture.' + profile_tag + '\n'
             'Client.BootstrapTitle=' + name + '-client-bootstrap\n'
             'Client.PrivateTitle=' + name + '-client-private\n',
             encoding='utf-8', newline='\n')
         (configs / (name + '.fomain-server')).write_text(
-            'Server.DbStorage=JSON\n'
+            'DataBase.Storage=JSON\n'
             'Common.GameName=' + name + '\n'
             'Common.ResourcesPath=Nested/Resources\n'
-            'Android.PackageName=com.fixture.' + profile_tag + '\n'
             'Server.BootstrapSecret=' + name + '-server-bootstrap\n'
             'Server.PrivateSecret=' + name + '-server-private\n',
             encoding='utf-8', newline='\n')
@@ -61,7 +58,7 @@ def metadata_fixture(tmp_path: Path) -> tuple[Path, list[str]]:
             'Client.BootstrapTitle=' + name + '-client-bootstrap\n',
             encoding='utf-8', newline='\n')
         (configs / (name + '.fomain-embedded-server')).write_text(
-            'Server.DbStorage=JSON\n'
+            'DataBase.Storage=JSON\n'
             'Common.GameName=' + name + '\n'
             'Server.BootstrapSecret=' + name + '-server-bootstrap\n',
             encoding='utf-8', newline='\n')
@@ -155,7 +152,7 @@ def test_resources_use_full_profile_and_binaries_use_embedded_profile(tmp_path: 
     full_text = full.decode('utf-8')
     embedded_text = embedded.decode('utf-8')
     if target == 'Server':
-        assert 'Server.DbStorage=JSON\n' in full_text
+        assert 'DataBase.Storage=JSON\n' in full_text
         assert 'Server.PrivateSecret=' + profile_name + '-server-private\n' in full_text
         assert 'Server.BootstrapSecret=' + profile_name + '-server-bootstrap\n' in embedded_text
         assert 'Server.PrivateSecret=' not in embedded_text
@@ -169,8 +166,6 @@ def test_resources_use_full_profile_and_binaries_use_embedded_profile(tmp_path: 
     assert 'Common.GameName=' + profile_name + '\n' in embedded_text
     assert 'Common.ResourcesPath=Nested/Resources\n' in full_text
     assert 'Common.ResourcesPath=' not in embedded_text
-    assert 'Android.PackageName=' in full_text
-    assert 'Android.PackageName=' not in embedded_text
 
     other_configs = sorted(name for name in listed if '.fomain-' in name and name != full_name)
     assert other_configs
@@ -194,28 +189,18 @@ def test_resources_use_full_profile_and_binaries_use_embedded_profile(tmp_path: 
     ('target', 'expected'),
     (
         ('Client', b'Common.GameName=Production\nClient.BootstrapTitle=Production-client-bootstrap\n'),
-        ('Server', b'Server.DbStorage=JSON\nCommon.GameName=Production\nServer.BootstrapSecret=Production-server-bootstrap\n'),
+        ('Server', b'DataBase.Storage=JSON\nCommon.GameName=Production\nServer.BootstrapSecret=Production-server-bootstrap\n'),
     ),
 )
-def test_target_config_comes_from_full_profile_while_config_data_is_embedded(
-    tmp_path: Path,
-    target: str,
-    expected: bytes,
-) -> None:
+def test_binary_config_data_is_the_embedded_profile(tmp_path: Path, target: str, expected: bytes) -> None:
     metadata_fixture(tmp_path)
     packager = _package.Packager.__new__(_package.Packager)
     packager.baking_path = str(tmp_path)
     packager.args = SimpleNamespace(config='Production', buildhash=BUILD_HASH, target=target)
-    packager.target_config = None
 
     packager.load_config_data()
 
     assert packager.config_data == expected
-    assert packager.target_config is not None
-    assert packager.target_config.mainSection().getStr('Common.GameName') == 'Production'
-    assert packager.target_config.mainSection().getStr('Common.ResourcesPath') == 'Nested/Resources'
-    assert packager.target_config.mainSection().getStr('Android.PackageName') == 'com.fixture.production'
-    assert packager.resources_dir == 'Nested/Resources'
 
 
 @pytest.mark.parametrize('target', ['Client', 'Server'])
@@ -246,7 +231,6 @@ def test_missing_embedded_config_fails_without_full_profile_fallback(tmp_path: P
     packager = _package.Packager.__new__(_package.Packager)
     packager.baking_path = str(tmp_path)
     packager.args = SimpleNamespace(config=selected, buildhash=BUILD_HASH, target=target)
-    packager.target_config = None
 
     assert packager.read_config_data(target)[0] == selected + '.fomain-' + target.lower()
     with pytest.raises(AssertionError, match='Config file not found'):
@@ -328,7 +312,6 @@ def test_patched_binary_uses_embedded_profile_bytes(tmp_path: Path, target: str)
     packager = _package.Packager.__new__(_package.Packager)
     packager.baking_path = str(tmp_path)
     packager.args = SimpleNamespace(config='Production', buildhash=BUILD_HASH, target=target)
-    packager.target_config = None
     packager.load_config_data()
 
     binary = tmp_path / 'program.bin'
@@ -341,7 +324,6 @@ def test_patched_binary_uses_embedded_profile_bytes(tmp_path: Path, target: str)
     assert 'Bootstrap' in patched_config
     assert 'Private' not in patched_config
     assert 'Common.ResourcesPath=' not in patched_config
-    assert 'Android.PackageName=' not in patched_config
 
 
 def test_unknown_pack_token_is_rejected_before_packaging(tmp_path: Path) -> None:

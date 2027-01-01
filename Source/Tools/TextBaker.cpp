@@ -13,7 +13,7 @@ FO_BEGIN_NAMESPACE
 TextBaker::TextBaker(shared_ptr<BakingContext> ctx) :
     BaseBaker(std::move(ctx), NAME)
 {
-    if (_context->GetSettings()->Baking.BakeLanguages.empty()) {
+    if (_context->GetSettings()->Common.Languages.empty()) {
         throw TextBakerException("No bake languages specified");
     }
 }
@@ -30,7 +30,7 @@ void TextBaker::BakeFiles(const FileCollection& files, string_view target_path) 
         return;
     }
 
-    BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Baking.BakeLanguages)};
+    BakeLanguageConfig bake_languages {TextPack::ParseBakeLanguages(_context->GetSettings()->Common.Languages)};
     const TextBakingRules& text_rules {_context->GetTextRules()};
     bool proto_texts_delegated {_context->IsBakerRequested(ProtoTextBaker::NAME)};
     set<string> delegated_packs {};

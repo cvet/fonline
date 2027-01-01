@@ -42,6 +42,7 @@ struct BakingContextOptions
     shared_ptr<ResourceUsage> Usage {};
     vector<string> RequestedBakers {};
     BakingStepCallback Step {};
+    bool DryRun {}; // For tests: a baker that builds with an external tool writes a text marker instead
 };
 
 class BakingContext final
@@ -65,6 +66,7 @@ public:
     [[nodiscard]] auto GetForceSyncMode() const -> optional<bool>;
     [[nodiscard]] auto HasBakeChecker() const -> bool;
     [[nodiscard]] auto IsOutputDiscovery() const -> bool;
+    [[nodiscard]] auto IsDryRun() const -> bool;
     [[nodiscard]] auto IsBakingReportEnabled() const noexcept -> bool;
     [[nodiscard]] auto GetImageDependencies() const -> shared_ptr<const ImageDependencyGraph>;
     [[nodiscard]] auto GetAsyncMode() const -> async_launch_mode;
@@ -122,6 +124,7 @@ private:
     // One set of rules for every baker of the pack: the bakers copy the context before the project hook adds them
     shared_ptr<TextBakingRules> _textRules {};
     BakingStepCallback _step {};
+    bool _dryRun {};
 };
 
 FO_END_NAMESPACE

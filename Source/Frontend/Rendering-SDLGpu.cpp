@@ -629,7 +629,7 @@ void SDLGpu_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
     // Device
     constexpr SDL_GPUShaderFormat requested_formats {SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL};
     auto gpu_driver_name {make_ptr(&settings.Render.SDLGpuDriver)};
-    _ctx->Device = SDL_CreateGPUDevice(requested_formats, settings.Render.RenderDebug, gpu_driver_name->empty() ? nullptr : gpu_driver_name->c_str());
+    _ctx->Device = SDL_CreateGPUDevice(requested_formats, settings.Render.BackendDebug, gpu_driver_name->empty() ? nullptr : gpu_driver_name->c_str());
 
     if (!_ctx->Device) {
         throw AppInitException("SDL_CreateGPUDevice failed", SDL_GetError(), settings.Render.SDLGpuDriver);

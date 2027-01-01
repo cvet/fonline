@@ -38,7 +38,7 @@ static void MapperEntry() noexcept
                 auto settings {make_ptr(&GetApp()->Settings)};
                 Data->Mapper = safe_alloc::make_refcounted<MapperEngine>(settings, GetMapperResources(*settings), &GetApp()->MainWindow);
                 auto mapper {GetMapper()};
-                mapper->SetInputLocked(GetApp()->Settings.Render.HeadlessWindow);
+                mapper->SetInputLocked(GetApp()->Settings.Window.Hidden);
             }
             catch (const std::exception& ex) {
                 exceptions::report_and_exit(ex);

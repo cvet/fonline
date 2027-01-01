@@ -205,7 +205,7 @@ void DropPathPrefix(vector<mdir>& steps, vector<uint16_t>& control_steps, size_t
 // The time the same way takes at another speed
 [[nodiscard]] auto RescaleMovementTime(timespan time, uint16_t speed, uint16_t new_speed) -> timespan;
 
-// One MOVESYNC key=value line per movement synchronization event while Network.MoveSyncTrace is on, read by tooling:
+// One MOVESYNC key=value line per movement synchronization event while Movement.SyncTrace is on, read by tooling:
 // `t` is the local monotonic clock in microseconds, shared by every process on one machine, `st` the synchronized time
 void WriteMoveSyncTrace(string_view side, string_view event, synctime sync_time, string_view details);
 

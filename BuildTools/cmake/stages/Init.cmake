@@ -1,12 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
 
-TemporaryCompat(RetiredDatabaseOptions "2026-12-31")
-foreach(retiredOption FO_DISABLE_MONGO FO_DISABLE_SQLITE)
-    if(DEFINED ${retiredOption} OR DEFINED ENV{${retiredOption}})
-        AbortMessage("${retiredOption} was removed. Select positive FO_DATABASE_MONGO/FO_DATABASE_SQLITE options with SetOptionValues; clear the retired cache entry")
-    endif()
-endforeach()
-
 # === Stage: Init ===
 # Establishes baseline configuration: project options, target platform,
 # compiler/link flags, configurations, output directories, build hash.
@@ -84,7 +77,7 @@ DeclareBoolOptions(
 	FO_DISABLE_WEB_SOCKETS "Force disable using of WebSockets" OFF
 	FO_DISABLE_NAMESPACE "Force disable using of FOnline namespace" OFF
 	FO_DISABLE_VULKAN "Force disable using of Vulkan rendering (built by default, headers vendored with SDL3, no SDK needed)" OFF
-	FO_DISABLE_SDL_GPU "Force disable using of SDL_GPU rendering (Vulkan / Metal / D3D12 via SDL3)" OFF
+	FO_DISABLE_SDL_GPU "Force disable using of SDL_GPU rendering (Vulkan / Metal via SDL3)" OFF
 	FO_UNITY_BUILD "Combine first-party C++ sources into unity build batches" OFF
 	FO_VERBOSE_BUILD "Verbose build mode" OFF
 	FO_BUILD_CLIENT "Build Client binaries" OFF
@@ -684,7 +677,6 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "Linux")
 elseif(CMAKE_SYSTEM_NAME MATCHES "Darwin")
 	SetValue(FO_MAC 1)
 	SetValue(FO_HAVE_OPENGL 1)
-	SetValue(FO_HAVE_METAL 1)
 	SetBuildPlatformInfo("macOS-${FO_PROCESSOR_ARCHITECTURE}" "osx" "${FO_PROCESSOR_ARCHITECTURE}")
 
 	if(NOT FO_HEADLESS_ONLY)
@@ -701,7 +693,6 @@ elseif(CMAKE_SYSTEM_NAME MATCHES "iOS")
 	SetValue(FO_IOS 1)
 	SetValue(FO_HAVE_OPENGL 1)
 	SetValue(FO_OPENGL_ES 1)
-	SetValue(FO_HAVE_METAL 1)
 
 	if(PLATFORM STREQUAL "OS64")
 		StatusMessage("Platform: Device")
@@ -925,7 +916,6 @@ AddCompileDefinitionsList(
 	FO_HAVE_OPENGL=${FO_HAVE_OPENGL}
 	FO_OPENGL_ES=${FO_OPENGL_ES}
 	FO_HAVE_DIRECT_3D=${FO_HAVE_DIRECT_3D}
-	FO_HAVE_METAL=${FO_HAVE_METAL}
 	FO_HAVE_VULKAN=${FO_HAVE_VULKAN}
 	FO_HAVE_SDL_GPU=${FO_HAVE_SDL_GPU}
 	FO_HAVE_AGENT_INTERFACE=${FO_HAVE_AGENT_INTERFACE}

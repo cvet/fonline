@@ -39,7 +39,6 @@ public:
     [[nodiscard]] refcount_nptr<Player> GetPlayerForSend() const noexcept FO_TSA_EXCLUDES(_playerLinkLocker);
     [[nodiscard]] auto GetSyncWidenEntity() noexcept -> refcount_nptr<ServerEntity> override;
     [[nodiscard]] auto GetSyncWidenEntity() const noexcept -> refcount_nptr<const ServerEntity> override;
-    [[nodiscard]] auto GetOfflineTime() const -> timespan;
     [[nodiscard]] auto CheckFind(CritterFindType find_type) const noexcept -> bool;
     [[nodiscard]] auto HasItems() const noexcept -> bool;
     [[nodiscard]] auto GetInvItem(ident_t item_id) noexcept -> nptr<Item>;
@@ -196,7 +195,6 @@ private:
     optional<mpos> _reservedMoveDestination {};
     mutable atomic_mutex _playerLinkLocker {};
     std::atomic<Player*> _player {};
-    nanotime _playerDetachTime {};
     vector<ptr<Critter>> _attachedCritters {};
     vector<ptr<Item>> _invItems {};
     vector<ptr<Critter>> _visibleCrWhoSeeMe {};

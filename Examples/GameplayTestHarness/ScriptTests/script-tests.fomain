@@ -13,4 +13,4 @@ AngelScript.MutableGlobalsAllowedNamespaces = Testing
 Name = ScriptTests
 Testing.Enabled = True
 ServerNetwork.DisableNetworking = True
-Server.DbStorage = Memory
+DataBase.Storage = Memory

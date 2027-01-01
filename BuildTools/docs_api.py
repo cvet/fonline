@@ -514,10 +514,13 @@ def _append_setting_symbols(
             symbol["setting_kind"] = "read-only"
             symbol["mutability"] = "read-only"
             symbol["default_values"] = list(setting.init_values)
-            symbol["command_line_redacted_by_default"] = any(
+            is_connection_string = setting.name == "DataBase.Storage"
+            symbol["command_line_redacted_by_default"] = is_connection_string or any(
                 token in setting.name.lower() for token in secret_tokens
             )
-            symbol["redaction_rule"] = "name matches a default Common.SecretSettingTokens entry"
+            symbol["redaction_rule"] = (
+                "always" if is_connection_string else "name matches a default Common.SecretSettingTokens entry"
+            )
             symbols.append(symbol)
 
 

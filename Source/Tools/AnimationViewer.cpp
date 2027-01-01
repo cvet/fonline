@@ -37,7 +37,6 @@ static constexpr ipos32 ROOT_ANCHOR {PREVIEW_SIZE.width / 2, PREVIEW_SIZE.height
 static constexpr ucolor ROOT_CROSSHAIR_COLOR {100, 200, 220, 110};
 
 // Overlay colours, drawn over the model so they stay legible
-static constexpr ucolor NAME_POINT_COLOR {255, 220, 40, 230}; // where the name would sit
 static constexpr ucolor RENDER_RECT_COLOR {90, 220, 90, 200}; // full sprite frame
 static constexpr ucolor VIEW_RECT_COLOR {235, 90, 220, 200}; // visual (view) rect
 static constexpr ucolor PARTICLE_ATTACH_COLOR {80, 220, 235, 230}; // where an attached particle effect emits from
@@ -129,7 +128,6 @@ void AnimationViewer::LoadSettings()
     _looped = _settings.GetBool("Looped", _looped);
     _sortAnimations = _settings.GetBool("SortAnimations", _sortAnimations);
     _drawRoot = _settings.GetBool("DrawRoot", _drawRoot);
-    _drawNameLevel = _settings.GetBool("DrawNameLevel", _drawNameLevel);
     _drawRenderRect = _settings.GetBool("DrawRenderRect", _drawRenderRect);
     _drawViewRect = _settings.GetBool("DrawViewRect", _drawViewRect);
 
@@ -164,7 +162,6 @@ void AnimationViewer::SaveSettings()
     _settings.SetBool("Looped", _looped);
     _settings.SetBool("SortAnimations", _sortAnimations);
     _settings.SetBool("DrawRoot", _drawRoot);
-    _settings.SetBool("DrawNameLevel", _drawNameLevel);
     _settings.SetBool("DrawRenderRect", _drawRenderRect);
     _settings.SetBool("DrawViewRect", _drawViewRect);
     _settings.SetString("SelectedProto", _selectedProtoId.as_str());
@@ -350,7 +347,6 @@ void AnimationViewer::DrawDebugToggles()
 {
     ImGui::Checkbox("Root", &_drawRoot);
     ImGui::SameLine();
-    ImGui::Checkbox("Name level", &_drawNameLevel);
     ImGui::Checkbox("Draw rect", &_drawRenderRect);
     ImGui::SameLine();
     ImGui::Checkbox("View rect", &_drawViewRect);
@@ -436,7 +432,6 @@ void AnimationViewer::SelectCritter(hstring proto_id)
     _enabledBones.clear();
     _enabledAttachments.clear();
     _pan = {};
-    _protoNameOffset = 0;
     _playingIndex = -1;
     _previewSprite = nullptr;
 
@@ -446,10 +441,6 @@ void AnimationViewer::SelectCritter(hstring proto_id)
         _selectionError = "Critter prototype is not available";
         return;
     }
-
-    // Per-critter name offset (engine property, present on the proto) — combined
-    // with the global setting to place the name-level marker like the game does
-    _protoNameOffset = proto->GetNameOffset();
 
     hstring model_name {proto->GetModelName()};
     _selectedModelName = string(model_name);
@@ -581,9 +572,9 @@ void AnimationViewer::PlayIdle(bool instant)
         return;
     }
 
-    // The project chooses the resting preview pair shown between clips
-    auto idle_entry {AnimationEntry {.StateAnim = _engine->Settings->Animation.PreviewStateAnim, .ActionAnim = _engine->Settings->Animation.PreviewActionAnim, .Label = {}}};
-    PlayAnimation(idle_entry, true, instant);
+    // The resting pose stands between clips
+    auto [state_anim, action_anim] {CritterPreviewSprite::GetRestingAnimation(*_engine, _engine->Hashes.to_hashed_string(_selectedModelName))};
+    PlayAnimation(AnimationEntry {.StateAnim = state_anim, .ActionAnim = action_anim, .Label = {}}, true, instant);
 }
 
 void AnimationViewer::PrewarmModel()
@@ -592,7 +583,7 @@ void AnimationViewer::PrewarmModel()
         return;
     }
 
-    // Settle the preview and warm the particle systems, so the first shown frame is the configured pose
+    // Settle the preview and warm the particle systems, so the first shown frame is the resting pose
     // with its effects already emitting
     PlayIdle(true);
     _previewSprite->Prewarm();
@@ -774,9 +765,9 @@ void AnimationViewer::DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 spr
         add_rect(render_local, RENDER_RECT_COLOR);
     }
 
-    // View rect / name point live in the sprite's view size, which the map
-    // renderer positions bottom-centred inside the frame (MapSprite::GetViewRect)
-    if (auto view_size {_previewSprite->GetViewSize()}; view_size.has_value() && (_drawViewRect || _drawNameLevel)) {
+    // The view rect lives in the sprite's view size, which the map renderer
+    // positions bottom-centred inside the frame (MapSprite::GetViewRect)
+    if (auto view_size {_previewSprite->GetViewSize()}; view_size.has_value() && _drawViewRect) {
         irect32 view_local {
             sprite_size.width / 2 - view_size->width / 2 + view_size->x,
             sprite_size.height - view_size->height + view_size->y,
@@ -784,16 +775,7 @@ void AnimationViewer::DrawOverlays(fpos32 origin, ipos32 sprite_pos, isize32 spr
             view_size->height,
         };
 
-        if (_drawViewRect) {
-            add_rect(view_local, VIEW_RECT_COLOR);
-        }
-        if (_drawNameLevel) {
-            // Matches CritterHexView::GetNameTextPos, whose offsets are game pixels and therefore scale
-            // by the full on-screen zoom rather than the residual draw scale
-            ipos32 name_top {to_screen({view_local.x + view_local.width / 2, view_local.y})};
-            int32_t name_y {name_top.y + iround<int32_t>(numeric_cast<float32_t>(_engine->Settings->CritterView.NameOffset + _protoNameOffset) * _zoom)};
-            add_segment({0, name_y}, {PREVIEW_SIZE.width, name_y}, NAME_POINT_COLOR);
-        }
+        add_rect(view_local, VIEW_RECT_COLOR);
     }
 
 #if FO_ENABLE_3D

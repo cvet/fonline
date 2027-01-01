@@ -134,7 +134,7 @@ static void InitAppImpl(CommandLineArgs args, AppInitFlags flags, bool unit_test
     logging::write("Engine: {} (revision {})", FO_ENGINE_VERSION, FO_ENGINE_REVISION);
 
     // Disable message box on exception if headless window is used
-    if (is_enum_set(flags, AppInitFlags::ShowMessageOnException) && settings.Render.HeadlessWindow) {
+    if (is_enum_set(flags, AppInitFlags::ShowMessageOnException) && settings.Window.Hidden) {
         SetupExceptionCallback(false);
     }
 
@@ -382,11 +382,11 @@ auto LoadAppSettings(CommandLineArgs args, AppInitFlags flags) -> GlobalSettings
         logging::write("Writable data path: {}", settings.Common.UserWritablePath);
     }
 
-    ApplyAppSettingsOverrides(settings, args);
+    ApplyAppSettingsOverrides(settings, args, nullptr, packaged && is_enum_set(flags, AppInitFlags::StandaloneClient));
     return settings;
 }
 
-void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous)
+void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, nptr<const GlobalSettings> previous, bool installed_client)
 {
     FO_TRACE_ZONE(Core);
 
@@ -407,11 +407,11 @@ void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, n
 
     if (content) {
         auto config {ConfigFile(std::move(*content))};
-        settings.ApplyConfigFile(config, "");
+        settings.ApplyLocalConfig(config);
 
         // A saved language the build does not bake would leave the client without texts
-        if (!settings.Baking.BakeLanguages.empty()) {
-            auto bake_languages {TextPack::ParseBakeLanguages(settings.Baking.BakeLanguages)};
+        if (!settings.Common.Languages.empty()) {
+            auto bake_languages {TextPack::ParseBakeLanguages(settings.Common.Languages)};
 
             if (!vec_exists(bake_languages.Languages, settings.Client.Language)) {
                 logging::write(logging::type::warning, "Saved language '{}' is not baked, using '{}'", settings.Client.Language, bake_languages.Languages.front());
@@ -420,7 +420,7 @@ void ApplyAppSettingsOverrides(GlobalSettings& settings, CommandLineArgs args, n
         }
     }
 
-    settings.ApplyCommandLine(args);
+    settings.ApplyCommandLine(args, installed_client);
     settings.ApplyAutoSettings(PackagedBuildName);
 }
 
@@ -559,15 +559,11 @@ static void PrebakeResources(BakingSettings& settings)
             throw AppInitException("Resource baking failed. See baker log for details");
         }
     }
+    else if (fs::exists(settings.Baking.BakeOutput) && fs::is_dir(settings.Baking.BakeOutput)) {
+        logging::write(logging::type::warning, "{} not found, resources may be out of date", lib_name);
+    }
     else {
-        if (fs::exists(settings.Baking.BakeOutput) && fs::is_dir(settings.Baking.BakeOutput)) {
-            if (!settings.Baking.IgnoreMissingBakerWarning) {
-                Application::ShowErrorMessage(strex("Warning! {} not found. Resources may be out of date", lib_name), "", false);
-            }
-        }
-        else {
-            throw AppInitException("Baker not found. Unable to bake resources");
-        }
+        throw AppInitException("Baker not found. Unable to bake resources");
     }
 }
 

@@ -2,7 +2,7 @@
 
 The checks follow the Engine text-pack grammar (``ParseFotxt``, read through ``fo_formats``), the
 assembly of packs from every file of a root (``TextBaker``) and language normalization
-(``TextPack::FixPacks``) for an ordered ``Baking.BakeLanguages`` declaration. Every ``.fotxt`` file is read
+(``TextPack::FixPacks``) for an ordered ``Common.Languages`` declaration. Every ``.fotxt`` file is read
 whatever its name: an entry's collection and language are the first two parts of its complete key, which
 its section prefixes. A key is reported as its complete ``Collection Language Key1 [Key2 [Key3 [Key4]]]``
 text; the fourth pack key part is left for a project text binder that reads the entry as a prototype text:
@@ -161,7 +161,7 @@ def parse_text_pack(text: str) -> ParsedPack:
 def parse_bake_languages(declarations: Sequence[str]) -> LanguageConfig:
     """Port of TextPack::ParseBakeLanguages."""
     if not declarations:
-        raise UsageError("Baking.BakeLanguages must contain at least one language declaration")
+        raise UsageError("Common.Languages must contain at least one language declaration")
 
     languages: list[str] = []
     fallbacks: dict[str, str] = {}
@@ -201,10 +201,10 @@ def load_bake_languages(config_path: Path, sub_config: str | None) -> LanguageCo
     except KeyError as exception:
         raise UsageError(str(exception.args[0])) from exception
 
-    value = settings.get("Baking.BakeLanguages", ENGINE_DEFAULT_LANGUAGES)
+    value = settings.get("Common.Languages", ENGINE_DEFAULT_LANGUAGES)
 
     if '"' in value or "$" in value:
-        raise UsageError(f"Baking.BakeLanguages uses quoting or substitution, pass --languages instead: {value}")
+        raise UsageError(f"Common.Languages uses quoting or substitution, pass --languages instead: {value}")
 
     return parse_bake_languages(value.split())
 
@@ -311,7 +311,7 @@ def check_root(files: list[PackFile], config: LanguageConfig, sparse: frozenset[
                 if entry.language not in unknown:
                     unknown.add(entry.language)
                     findings.append(Finding(pack_file.display, entry.line, "unknown-language", "",
-                                            f"language {entry.language} is not in Baking.BakeLanguages ({' '.join(config.languages)})"))
+                                            f"language {entry.language} is not in Common.Languages ({' '.join(config.languages)})"))
                 continue
 
             identity = (entry.collection, entry.language, entry.pack_key)
@@ -440,7 +440,7 @@ def parse_script_options(values: Sequence[str], config: LanguageConfig) -> dict[
         if not separator or not language or not allowed:
             raise UsageError(f"--script must be LANGUAGE=SCRIPT[,SCRIPT...]: {value}")
         if language not in config.languages:
-            raise UsageError(f"--script names a language outside Baking.BakeLanguages: {language}")
+            raise UsageError(f"--script names a language outside Common.Languages: {language}")
         if language in scripts:
             raise UsageError(f"--script repeats language {language}")
 
@@ -457,7 +457,7 @@ def run(args: argparse.Namespace) -> int:
 
     for language in sorted(sparse):
         if language not in config.languages[1:]:
-            raise UsageError(f"--sparse must name a non-base language of Baking.BakeLanguages: {language}")
+            raise UsageError(f"--sparse must name a non-base language of Common.Languages: {language}")
 
     try:
         ignore = [re.compile(COLOR_TAG_PATTERN), *(re.compile(pattern) for pattern in args.ignore_pattern)]
@@ -508,8 +508,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="check_text_packs.py", description="Lint raw .fotxt text files against the Engine grammar, pack assembly and language normalization.")
     parser.add_argument("roots", nargs="+", type=Path, help="text directories to scan recursively; each root is checked as one resource-pack input")
     languages = parser.add_mutually_exclusive_group(required=True)
-    languages.add_argument("--languages", help="ordered Baking.BakeLanguages declarations, such as 'engl russ'")
-    languages.add_argument("--config", type=Path, help="main .fomain config whose Baking.BakeLanguages is read")
+    languages.add_argument("--languages", help="ordered Common.Languages declarations, such as 'engl russ'")
+    languages.add_argument("--config", type=Path, help="main .fomain config whose Common.Languages is read")
     parser.add_argument("--sub-config", help="sub-config applied over the main config section (with --config)")
     parser.add_argument("--script", action="append", default=[], metavar="LANGUAGE=SCRIPTS", help="letter scripts a language allows, such as engl=latin (repeatable)")
     parser.add_argument("--ignore-pattern", action="append", default=[], metavar="REGEX", help="text removed before the script check, such as project placeholders (repeatable)")

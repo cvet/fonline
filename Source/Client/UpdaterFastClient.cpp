@@ -279,7 +279,7 @@ void UpdaterFastClient::ProcessTimeouts()
     FO_TRACE_ZONE(Core);
 
     const auto now = nanotime::now();
-    const auto timeout = std::chrono::milliseconds {std::max(_settings->Network.FastUpdateRequestTimeout, 1)};
+    const auto timeout = std::chrono::milliseconds {std::max(_settings->Network.FastUpdateRequestTimeoutMs, 1)};
 
     for (int32_t socket_index = 0; socket_index < numeric_cast<int32_t>(_sockets.size()); socket_index++) {
         auto& socket_state = _sockets[numeric_cast<size_t>(socket_index)];

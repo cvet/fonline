@@ -57,17 +57,21 @@ public:
 
     [[nodiscard]] auto GetBoneHashedString(string_view name) const -> hstring;
     [[nodiscard]] auto GetParticleMngr() -> ptr<ParticleManager> { return &_particleMngr; }
+    // The mode of Model.Quality, one of MODEL_QUALITY_*
+    [[nodiscard]] auto GetQuality() const noexcept -> int32_t { return _quality; }
 
     auto CreateModel(string_view name) -> shared_ptr<ModelInstance>;
     void PreloadModel(string_view name);
 
 private:
+    static auto ParseQuality(string_view word) -> int32_t;
     auto LoadModel(string_view fname) -> nptr<ModelBone>;
     auto GetInformation(string_view name) -> nptr<ModelInformation>;
     auto GetHierarchy(string_view name) -> nptr<ModelHierarchy>;
     auto GetCutGeometry(ptr<const MeshData> mesh, vector<ptr<const ModelCutVolumeData>> volumes, vector<ptr<const ModelSeverData>> severs, const mat44& mesh_to_model) -> ptr<const ModelCutCacheEntry>;
 
     ptr<RenderSettings> _settings;
+    int32_t _quality;
     ptr<FileSystem> _resources;
     ptr<const EngineMetadata> _engineMetadata;
     ptr<EffectManager> _effectMngr;
@@ -85,8 +89,6 @@ private:
     float32_t _globalSpeedAdjust {1.0f};
     timespan _animUpdateThreshold {};
     color4 _lightColor {};
-    hstring _headBone {};
-    unordered_set<hstring> _legBones {};
     uint32_t _linkId {};
 };
 

@@ -27,6 +27,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import IO, Callable, Iterable, Literal, Mapping, Sequence
 
 import buildtools
+import fo_formats
 import foconfig
 import managed_runtime_payload
 import linux_portable
@@ -244,6 +245,7 @@ def validate_package_request(args: argparse.Namespace) -> None:
 def parse_include_args(arguments: Sequence[str]) -> argparse.Namespace:
 	parser = argparse.ArgumentParser(description='Include external files in an assembled FOnline package')
 	parser.add_argument('-maincfg', dest='maincfg', required=True, help='Main config path')
+	parser.add_argument('-config', dest='config', required=True, help='config name')
 	parser.add_argument('-input', dest='input', required=True, type=Path, help='root used to resolve the source glob')
 	parser.add_argument('-source', dest='source', required=True, help='source path glob relative to the input root')
 	parser.add_argument('-output', dest='output', required=True, type=Path, help='assembled package root')
@@ -413,14 +415,34 @@ def escape_android_manifest_attribute(value: str) -> str:
 	return value.replace('&', '&amp;').replace('"', '&quot;').replace("'", '&apos;').replace('<', '&lt;').replace('>', '&gt;')
 
 
-def build_android_manifest_meta_data(config: foconfig.ConfigSection) -> str:
+class PackageSettings:
+	def __init__(self, fomain: foconfig.ConfigParser, maincfg: str, config: str) -> None:
+		self.maincfg = maincfg
+		self.values = fomain.resolveSettings(config)
+
+	def get_str(self, name: str) -> str:
+		assert name in self.values, 'Setting ' + name + ' is missing in ' + self.maincfg
+		# The Engine adds such a value to the one it overrides, the parser keeps it as written
+		assert not self.values[name].startswith('+'), 'Setting ' + name + ' begins with +, which the packager does not resolve: write the whole value in ' + self.maincfg
+		# The packager uses the value itself, so the packaging host is the target of $TARGET_ENV{} and $TARGET_FILE{}
+		config_dir = os.path.dirname(os.path.realpath(self.maincfg))
+		warnings: list[str] = []
+		value = fo_formats.resolve_setting_value(name, self.values[name], config_dir, baking_mode=False, warnings=warnings)
+		# The Engine keeps the text of such a reference, which is never a value to package
+		assert not warnings, '; '.join(warnings)
+		return value
+
+	def get_int(self, name: str) -> int:
+		return int(self.get_str(name))
+
+	def get_family(self, prefix: str) -> list[tuple[str, str]]:
+		return [(name[len(prefix):].strip(), self.get_str(name)) for name in sorted(self.values) if name.startswith(prefix)]
+
+
+def build_android_manifest_meta_data(settings: PackageSettings) -> str:
 	entries: list[str] = []
 
-	for key, value in sorted(config.content.items()):
-		if not key.startswith(ANDROID_MANIFEST_METADATA_CONFIG_PREFIX):
-			continue
-
-		name = key[len(ANDROID_MANIFEST_METADATA_CONFIG_PREFIX):].strip()
+	for name, value in settings.get_family(ANDROID_MANIFEST_METADATA_CONFIG_PREFIX):
 		assert name, 'Android.ManifestMetaData.* key must include a manifest meta-data name'
 		assert value, 'Android.ManifestMetaData.' + name + ' must not be empty'
 
@@ -433,14 +455,10 @@ def build_android_manifest_meta_data(config: foconfig.ConfigSection) -> str:
 	return '\n'.join(entries)
 
 
-def build_android_gradle_maven_repositories(config: foconfig.ConfigSection) -> str:
+def build_android_gradle_maven_repositories(settings: PackageSettings) -> str:
 	entries: list[str] = []
 
-	for key, value in sorted(config.content.items()):
-		if not key.startswith(ANDROID_GRADLE_MAVEN_REPOSITORY_CONFIG_PREFIX):
-			continue
-
-		name = key[len(ANDROID_GRADLE_MAVEN_REPOSITORY_CONFIG_PREFIX):].strip()
+	for name, value in settings.get_family(ANDROID_GRADLE_MAVEN_REPOSITORY_CONFIG_PREFIX):
 		assert name, 'Android.GradleMavenRepository.* key must include a repository name'
 		if not value:
 			continue
@@ -450,14 +468,10 @@ def build_android_gradle_maven_repositories(config: foconfig.ConfigSection) -> s
 	return '\n'.join(entries)
 
 
-def build_android_gradle_dependencies(config: foconfig.ConfigSection) -> str:
+def build_android_gradle_dependencies(settings: PackageSettings) -> str:
 	entries: list[str] = []
 
-	for key, value in sorted(config.content.items()):
-		if not key.startswith(ANDROID_GRADLE_DEPENDENCY_CONFIG_PREFIX):
-			continue
-
-		name = key[len(ANDROID_GRADLE_DEPENDENCY_CONFIG_PREFIX):].strip()
+	for name, value in settings.get_family(ANDROID_GRADLE_DEPENDENCY_CONFIG_PREFIX):
 		assert name, 'Android.GradleDependency.* key must include a dependency name'
 		if not value:
 			continue
@@ -483,12 +497,6 @@ def read_android_ndk_revision(android_ndk_root: str) -> str:
 			return value.strip()
 
 	return ''
-
-
-def load_config_from_data(config_data: bytes) -> foconfig.ConfigParser:
-	config = foconfig.ConfigParser()
-	config.loadFromText(config_data.decode('utf-8-sig'))
-	return config
 
 
 def load_package_pack_names(build_tools_path: str) -> frozenset[str]:
@@ -781,6 +789,8 @@ def make_zip(
 					info = zipfile.ZipInfo.from_file(file_path, archive_name)
 					info.create_system = 3
 					info.compress_type = zipfile.ZIP_DEFLATED
+					# zipfile gives the level of the archive only to the entries it describes itself
+					info._compresslevel = compress_level
 					info.external_attr = logical_mode << 16
 					with open(file_path, 'rb') as source, archive.open(info, 'w') as destination:
 						shutil.copyfileobj(source, destination)
@@ -882,6 +892,8 @@ def write_package_include_entries(
 	for file_path in iter_package_include_files(target_root):
 		archive_name = file_path.relative_to(package_root).as_posix()
 		info = make_package_include_zip_info(archive_name, file_path)
+		# zipfile gives the level of the archive only to the entries it describes itself
+		info._compresslevel = archive.compresslevel
 		with file_path.open('rb') as source, archive.open(info, 'w') as destination:
 			shutil.copyfileobj(source, destination)
 
@@ -1067,6 +1079,7 @@ class BinaryVariant:
 class Packager:
 	args: argparse.Namespace
 	fomain: foconfig.ConfigParser
+	settings: PackageSettings = field(init=False)
 	pack_args: set[str] = field(init=False)
 	output_path: str = field(init=False)
 	build_tools_path: str = field(init=False)
@@ -1080,7 +1093,6 @@ class Packager:
 	baking_path: str | None = field(init=False, default=None)
 	embedded_data: bytes = field(init=False, default=b'')
 	config_data: bytes = field(init=False, default=b'')
-	target_config: foconfig.ConfigParser | None = field(init=False, default=None)
 	logical_file_modes: dict[str, int] = field(init=False, default_factory=dict)
 	resource_archive_paths: dict[str, str] = field(init=False, default_factory=dict)
 	resource_pack_hash_library: str | None = field(init=False, default=None)
@@ -1097,13 +1109,14 @@ class Packager:
 		# A removed or misspelled token would otherwise silently select nothing
 		unknown_packs = sorted(self.pack_args - load_package_pack_names(self.build_tools_path))
 		assert not unknown_packs, 'Unknown package pack token: ' + ', '.join(unknown_packs)
-		self.resources_dir = self.fomain.mainSection().getStr('Common.ResourcesPath')
-		self.platform_binaries_dir = self.fomain.mainSection().getStr('Common.PlatformBinariesPath')
-		self.resource_pack_compress_level = self.args.resource_pack_compress_level if getattr(self.args, 'resource_pack_compress_level', None) is not None else self.fomain.mainSection().getInt('Baking.ResourcePackCompressLevel')
+		self.settings = PackageSettings(self.fomain, self.args.maincfg, self.args.config)
+		self.resources_dir = self.settings.get_str('Common.ResourcesPath')
+		self.platform_binaries_dir = self.settings.get_str('Common.PlatformBinariesPath')
+		self.resource_pack_compress_level = self.args.resource_pack_compress_level if getattr(self.args, 'resource_pack_compress_level', None) is not None else self.settings.get_int('Packaging.ResourcePackCompressLevel')
 		self.resource_pack_jobs = self.args.resource_pack_jobs
 		self.resource_pack_hash_library = resource_pack_hash.discover_library(self.args.input, getattr(self.args, 'resource_pack_hash_library', None))
-		self.resource_pack_min_compress_gain = self.fomain.mainSection().getInt('Baking.ResourcePackMinCompressGain')
-		self.bundle_compress_level = self.args.bundle_compress_level if getattr(self.args, 'bundle_compress_level', None) is not None else self.fomain.mainSection().getInt('Baking.BundleCompressLevel')
+		self.resource_pack_min_compress_gain = self.settings.get_int('Packaging.ResourcePackMinCompressGain')
+		self.bundle_compress_level = self.args.bundle_compress_level if getattr(self.args, 'bundle_compress_level', None) is not None else self.settings.get_int('Packaging.BundleCompressLevel')
 		self.target_output_path = self.build_target_output_path()
 
 	def has_pack(self, name: str) -> bool:
@@ -2030,7 +2043,8 @@ class Packager:
 	def make_embedded_pack(self, files: Sequence[str], base_path: str) -> bytes:
 		embedded_buffer = io.BytesIO()
 		zip_entries = [os.path.relpath(file_path, base_path).replace(os.sep, '/') for file_path in files]
-		with zipfile.ZipFile(embedded_buffer, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=self.bundle_compress_level) as archive:
+		# The pack must fit the field reserved in the executable, so the fast level of the outer bundles does not apply
+		with zipfile.ZipFile(embedded_buffer, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
 			for arcname, file_path in zip(zip_entries, files):
 				self.write_stable_zip_entry(archive, file_path, arcname)
 		data = embedded_buffer.getvalue()
@@ -2109,21 +2123,13 @@ class Packager:
 					self.resource_archive_cache_unavailable = True
 
 	def load_config_data(self) -> None:
-		# Binaries carry the embedded profile while package options keep the full selected profile
-		config_name, full_config_data = self.read_config_data(self.args.target)
-		embedded_config_name, self.config_data = self.read_config_data(self.args.target, embedded=True)
-		self.target_config = load_config_from_data(full_config_data)
-		self.resources_dir = self.target_config.mainSection().getStr('Common.ResourcesPath', '')
-		log('Config', config_name)
-		log('Embedded config', embedded_config_name)
+		# Binaries carry the embedded profile, the full one travels in the Metadata pack
+		config_name, self.config_data = self.read_config_data(self.args.target, embedded=True)
+		log('Embedded config', config_name)
 		log('Embedded config length', len(self.config_data))
 
-	def get_effective_config_section(self) -> foconfig.ConfigSection:
-		return self.target_config.mainSection() if self.target_config else self.fomain.mainSection()
-
 	def prepare_resources(self) -> None:
-		bake_output = self.fomain.mainSection().getStr('Baking.BakeOutput')
-		self.baking_path = self.get_input(bake_output, 'Resources')
+		self.baking_path = self.get_input(self.settings.get_str('Baking.BakeOutput'), 'Resources')
 		log('Baking input', self.baking_path)
 		self.load_config_data()
 
@@ -2353,7 +2359,7 @@ class Packager:
 					variant_name = bin_out_name + ('-' + variant.profiling if variant.profiling else '') + '-' + arch
 					destination = bundles / (variant_name + '.AppDir')
 					identity = {
-						'name': self.args.nicename, 'version': self.resolve_game_version(),
+						'name': self.args.nicename, 'version': self.settings.get_str('Common.GameVersion'),
 						'target': self.args.target, 'role': variant.role, 'profiling': variant.profiling,
 						'architecture': arch, 'postfix': self.args.binary_output_postfix,
 						'preserve_cwd': '1' if self.has_pack('NoRes') else '0',
@@ -2398,10 +2404,8 @@ class Packager:
 		self.patch_config(wasm_output_path)
 		self.patch_packaged_build_name(wasm_output_path, bin_out_name)
 
-		web_loading_image = self.fomain.mainSection().getStr('Web.LoadingImage', '')
-		web_background_color = self.fomain.mainSection().getStr('Web.BackgroundColor', 'rgb(0, 0, 0)')
-		if not web_background_color:
-			web_background_color = 'rgb(0, 0, 0)'
+		web_loading_image = self.settings.get_str('Packaging.WebLoadingImage')
+		web_background_color = self.settings.get_str('Packaging.WebBackgroundColor') or 'rgb(0, 0, 0)'
 		web_loading_image_out = ''
 		web_loading_image_style = 'display:none;'
 		if web_loading_image:
@@ -2468,15 +2472,11 @@ class Packager:
 		shutil.rmtree(os.path.join(self.target_output_path, 'app', 'src', 'main', 'java-template'), True)
 		log('Android activity', activity_path)
 
-	def copy_android_java_sources(self, android_config: foconfig.ConfigSection, package_name: str) -> None:
+	def copy_android_java_sources(self, package_name: str) -> None:
 		output_java_dir = os.path.join(self.target_output_path, 'app', 'src', 'main', 'java', self.build_android_java_package_path(package_name))
 		os.makedirs(output_java_dir, exist_ok=True)
 
-		for key, value in sorted(android_config.content.items()):
-			if not key.startswith(ANDROID_JAVA_SOURCE_CONFIG_PREFIX):
-				continue
-
-			name = key[len(ANDROID_JAVA_SOURCE_CONFIG_PREFIX):].strip()
+		for name, value in self.settings.get_family(ANDROID_JAVA_SOURCE_CONFIG_PREFIX):
 			assert name, 'Android.JavaSource.* key must include a source name'
 			if not value:
 				continue
@@ -2500,7 +2500,7 @@ class Packager:
 		return icon_data if is_png_data(icon_data) else None
 
 	def patch_android_icon(self) -> None:
-		configured_icon = self.get_effective_config_section().getStr('Android.Icon', '')
+		configured_icon = self.settings.get_str('Android.Icon')
 		if not configured_icon:
 			return
 
@@ -2559,19 +2559,17 @@ class Packager:
 			shutil.move(client_res_source, assets_res_dir)
 			log('Resources moved to', assets_res_dir)
 
-		# Read Android config from the baked target config so SubConfig overrides affect APK metadata
-		android_config = self.get_effective_config_section()
-		package_name = android_config.getStr('Android.PackageName', 'com.fonline.app')
-		version_code = android_config.getStr('Android.VersionCode', '1')
+		package_name = self.settings.get_str('Android.PackageName')
+		version_code = self.settings.get_str('Android.VersionCode')
 		version_name = self.args.buildhash[:8] if self.args.buildhash else '1.0'
-		min_sdk = android_config.getStr('Android.MinSdk', '23')
-		target_sdk = android_config.getStr('Android.TargetSdk', '35')
-		compile_sdk = android_config.getStr('Android.CompileSdk', '35')
-		screen_orientation = android_config.getStr('Android.ScreenOrientation', 'landscape')
-		release_store_file = self.resolve_optional_config_relative_path(android_config.getStr('Android.Keystore', ''))
-		release_store_password = android_config.getStr('Android.KeystorePassword', '')
-		release_key_alias = android_config.getStr('Android.KeyAlias', '')
-		release_key_password = android_config.getStr('Android.KeyPassword', '')
+		min_sdk = self.settings.get_str('Android.MinSdk')
+		target_sdk = self.settings.get_str('Android.TargetSdk')
+		compile_sdk = self.settings.get_str('Android.CompileSdk')
+		screen_orientation = self.settings.get_str('Android.ScreenOrientation')
+		release_store_file = self.resolve_optional_config_relative_path(self.settings.get_str('Android.Keystore'))
+		release_store_password = self.settings.get_str('Android.KeystorePassword')
+		release_key_alias = self.settings.get_str('Android.KeyAlias')
+		release_key_password = self.settings.get_str('Android.KeyPassword')
 		android_env = buildtools.resolve_env()
 		android_home = android_env.get('FO_ANDROID_HOME', '') or android_env.get('FO_ANDROID_SDK_ROOT', '')
 		android_ndk_root = android_env.get('FO_ANDROID_NDK_ROOT', '')
@@ -2598,11 +2596,11 @@ class Packager:
 		patch_file(app_build_gradle, '$RELEASE_KEY_ALIAS$', escape_groovy_string(release_key_alias))
 		patch_file(app_build_gradle, '$NDK_VERSION$', escape_groovy_string(android_ndk_version))
 		patch_file(app_build_gradle, '$NDK_PATH$', escape_groovy_string(Path(android_ndk_root).as_posix() if android_ndk_root else ''))
-		patch_file(app_build_gradle, '$ANDROID_GRADLE_DEPENDENCIES$', build_android_gradle_dependencies(android_config))
-		patch_file(os.path.join(self.target_output_path, 'build.gradle'), '$ANDROID_GRADLE_MAVEN_REPOSITORIES$', build_android_gradle_maven_repositories(android_config))
+		patch_file(app_build_gradle, '$ANDROID_GRADLE_DEPENDENCIES$', build_android_gradle_dependencies(self.settings))
+		patch_file(os.path.join(self.target_output_path, 'build.gradle'), '$ANDROID_GRADLE_MAVEN_REPOSITORIES$', build_android_gradle_maven_repositories(self.settings))
 		patch_file(os.path.join(self.target_output_path, 'app', 'proguard-rules.pro'), '$PACKAGE$', package_name)
 		self.patch_android_activity(package_name)
-		self.copy_android_java_sources(android_config, package_name)
+		self.copy_android_java_sources(package_name)
 
 		# Patch AndroidManifest.xml
 		manifest_path = os.path.join(self.target_output_path, 'app', 'src', 'main', 'AndroidManifest.xml')
@@ -2610,7 +2608,7 @@ class Packager:
 		patch_file(manifest_path, '$VERSION_NAME$', version_name)
 		patch_file(manifest_path, '$APP_NAME$', self.args.nicename)
 		patch_file(manifest_path, '$SCREEN_ORIENTATION$', screen_orientation)
-		patch_file(manifest_path, '$ANDROID_MANIFEST_META_DATA$', build_android_manifest_meta_data(android_config))
+		patch_file(manifest_path, '$ANDROID_MANIFEST_META_DATA$', build_android_manifest_meta_data(self.settings))
 
 		# Patch strings.xml
 		strings_path = os.path.join(self.target_output_path, 'app', 'src', 'main', 'res', 'values', 'strings.xml')
@@ -2708,7 +2706,7 @@ class Packager:
 		log('Code signing: done')
 
 	def code_signing_hook(self) -> str | None:
-		hook = self.resolve_optional_config_relative_path(self.fomain.mainSection().getStr('Packaging.CodeSigningHook', ''))
+		hook = self.resolve_optional_config_relative_path(self.settings.get_str('Packaging.CodeSigningHook'))
 		if not hook:
 			return None
 
@@ -2805,19 +2803,6 @@ class Packager:
 
 		self.persist_logical_file_modes()
 
-	def resolve_game_version(self) -> str:
-		# Resolve Common.GameVersion to a concrete value. The main config commonly points it at a file
-		# (e.g. `Common.GameVersion = $FILE{VERSION}`); foconfig keeps directives verbatim, so resolve the
-		# `$FILE{...}` indirection here relative to the main config directory
-		raw = self.fomain.mainSection().getStr('Common.GameVersion', '0.0.0').strip()
-		file_match = re.match(r'^\$FILE\{(.+)\}$', raw)
-		if file_match:
-			version_path = self.resolve_config_relative_path(file_match.group(1).strip())
-			assert os.path.isfile(version_path), 'Common.GameVersion $FILE not found: ' + version_path
-			with open(version_path, 'r', encoding='utf-8-sig') as version_file:
-				raw = version_file.read().strip()
-		return raw
-
 	def ensure_msi_toolset(self) -> str:
 		# The MSI is required when the Wix pack is requested, so verify the toolset up front and fail with a
 		# clear message instead of a cryptic subprocess error. The host OS decides the toolset: WiX
@@ -2853,31 +2838,27 @@ class Packager:
 
 	def make_wix_installer(self) -> None:
 		# Build a Windows MSI from the just-staged client payload (self.target_output_path) and register
-		# the deep-link URI scheme so site login works without the client editing the registry at
-		# runtime (installer-time registration is the AV-friendly path; the runtime self-register in
-		# SourceExt/DeepLink.cpp stays as the fallback for the portable/zip/Steam builds). The MSI is a
-		# required artifact: a missing toolset or a generator/build error fails the package. All
-		# game-specific values come from the project config, so the engine packager stays game-agnostic
+		# the URI scheme of the project, so that a link opens the installed client without the client
+		# editing the registry at runtime. The MSI is a required artifact: a missing toolset or a
+		# generator/build error fails the package. All game-specific values come from the project config,
+		# so the engine packager stays game-agnostic
 		assert self.args.platform == 'Windows' and self.args.target == 'Client', 'Wix pack is only valid for the Windows Client target'
 
 		wix_root = self.ensure_msi_toolset()
 
-		scheme = self.fomain.mainSection().getStr('Auth.UriScheme', '').strip()
-		assert scheme, 'Wix pack requires Auth.UriScheme to register the deep-link URI scheme'
-
-		game_name = self.fomain.mainSection().getStr('Common.GameName', self.args.nicename).strip() or self.args.nicename
+		game_name = self.settings.get_str('Common.GameName').strip() or self.args.nicename
 		assert is_safe_installed_client_directory_name(game_name), 'Wix pack requires Common.GameName to be one safe writable-directory name'
 
-		upgrade_code = self.fomain.mainSection().getStr('Packaging.MsiUpgradeCode', '').strip()
+		upgrade_code = self.settings.get_str('Packaging.MsiUpgradeCode').strip()
 		assert re.match(r'^[0-9A-Fa-f]{8}-([0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}$', upgrade_code), 'Wix pack requires Packaging.MsiUpgradeCode to be a stable GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)'
 		upgrade_code = upgrade_code.upper()
 
-		version = self.resolve_game_version()
+		version = self.settings.get_str('Common.GameVersion')
 		assert re.match(r'^\d+(\.\d+){1,3}$', version), 'Wix pack requires a numeric Common.GameVersion (x.y.z[.w]), got: ' + version
 
-		icon_path = self.resolve_optional_config_relative_path(self.fomain.mainSection().getStr('Packaging.AppIcon', ''))
+		icon_path = self.resolve_optional_config_relative_path(self.settings.get_str('Packaging.MsiIcon'))
 		if icon_path:
-			assert os.path.isfile(icon_path), 'Packaging.AppIcon file not found: ' + icon_path
+			assert os.path.isfile(icon_path), 'Packaging.MsiIcon file not found: ' + icon_path
 
 		arches = self.iter_arches()
 		assert len(arches) == 1, 'Wix pack requires exactly one Windows architecture per package entry'
@@ -2887,15 +2868,20 @@ class Packager:
 		name_base = self.args.nicename + ('_' + binary_output_postfix if binary_output_postfix else '')
 
 		exe_name = name_base + '.exe'
-		command_value = '"[INSTALLDIR]%s" --DeepLinkUri "%%1"' % exe_name
-		registry_entries = [
-			{'root': 'HKCU', 'key': 'Software\\Classes\\%s' % scheme, 'action': 'createAndRemoveOnUninstall',
-			 'name': '', 'type': 'string', 'value': 'URL:%s Protocol' % scheme, 'key_path': 'yes'},
-			{'root': 'HKCU', 'key': 'Software\\Classes\\%s' % scheme, 'action': 'createAndRemoveOnUninstall',
-			 'name': 'URL Protocol', 'type': 'string', 'value': '', 'key_path': 'no'},
-			{'root': 'HKCU', 'key': 'Software\\Classes\\%s\\shell\\open\\command' % scheme, 'action': 'createAndRemoveOnUninstall',
-			 'name': '', 'type': 'string', 'value': command_value, 'key_path': 'no'},
-		]
+		scheme = self.settings.get_str('Packaging.MsiUriScheme')
+		registry_entries: list[dict[str, str]] = []
+
+		if scheme:
+			command_value = '"[INSTALLDIR]%s" --DeepLinkUri "%%1"' % exe_name
+			registry_entries.extend([
+				{'root': 'HKCU', 'key': 'Software\\Classes\\%s' % scheme, 'action': 'createAndRemoveOnUninstall',
+				 'name': '', 'type': 'string', 'value': 'URL:%s Protocol' % scheme, 'key_path': 'yes'},
+				{'root': 'HKCU', 'key': 'Software\\Classes\\%s' % scheme, 'action': 'createAndRemoveOnUninstall',
+				 'name': 'URL Protocol', 'type': 'string', 'value': '', 'key_path': 'no'},
+				{'root': 'HKCU', 'key': 'Software\\Classes\\%s\\shell\\open\\command' % scheme, 'action': 'createAndRemoveOnUninstall',
+				 'name': '', 'type': 'string', 'value': command_value, 'key_path': 'no'},
+			])
+
 		install_location_registry = {
 			'root': 'HKCU',
 			'key': 'Software\\' + self.args.nicename,
@@ -2909,7 +2895,8 @@ class Packager:
 			'name': install_location_registry['name'],
 			'type': 'string',
 			'value': '[INSTALLDIR]',
-			'key_path': 'no',
+			# The registry component needs exactly one key path
+			'key_path': 'no' if registry_entries else 'yes',
 		})
 
 		staged_dir = os.path.basename(self.target_output_path)
@@ -2959,7 +2946,7 @@ class Packager:
 				command.extend(['--wix-dir', wix_root])
 			command.append(os.path.basename(config_path))
 			subprocess.run(command, cwd=work_dir, check=True)
-			log('Wix: MSI built (registers %s:// URI scheme, Start Menu + Desktop shortcuts, installs writable-data marker)' % scheme)
+			log('Wix: MSI built (' + ('registers %s:// URI scheme, ' % scheme if scheme else '') + 'Start Menu + Desktop shortcuts, installs writable-data marker)')
 		finally:
 			if os.path.exists(marker_path):
 				os.remove(marker_path)
@@ -2995,7 +2982,7 @@ def main() -> None:
 		args = parse_include_args(sys.argv[2:])
 		fomain = foconfig.ConfigParser()
 		fomain.loadFromFile(args.maincfg)
-		bundle_compress_level = fomain.mainSection().getInt('Baking.BundleCompressLevel')
+		bundle_compress_level = PackageSettings(fomain, args.maincfg, args.config).get_int('Packaging.BundleCompressLevel')
 		include_package_files(args.input, args.source, args.output, args.target, args.singlezip, bundle_compress_level)
 		return
 

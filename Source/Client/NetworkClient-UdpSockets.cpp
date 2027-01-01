@@ -188,9 +188,8 @@ auto NetworkClientConnection_UdpSockets::MakeOptions() const -> UdpTransportOpti
     UdpTransportOptions options {};
     options.MaxPayload = numeric_cast<size_t>(std::max(_settings->Network.UdpPacketSize, 256));
     options.MaxPendingBytes = std::max(numeric_cast<size_t>(std::max(_settings->Network.UdpWindowSize, 0)), options.MaxPayload);
-    options.ResendMargin = std::chrono::milliseconds {_settings->Network.UdpResendMargin};
-    options.MaxResendTimeout = std::chrono::milliseconds {_settings->Network.UdpMaxResendTimeout};
-    options.ConnectRetry = std::chrono::milliseconds {std::max(_settings->Network.UdpConnectRetry, 1)};
+    options.ResendMargin = std::chrono::milliseconds {_settings->Network.UdpResendMarginMs};
+    options.MaxResendTimeout = std::chrono::milliseconds {_settings->Network.UdpMaxResendTimeoutMs};
     options.Redundancy = numeric_cast<uint32_t>(std::max(_settings->Network.UdpRedundancy, 0));
     return options;
 }
@@ -269,7 +268,7 @@ void NetworkClientConnection_UdpSockets::SendPackets(const vector<vector<uint8_t
 
 void NetworkClientConnection_UdpSockets::ServiceConnect(nanotime now)
 {
-    uint32_t connect_timeout_ms {numeric_cast<uint32_t>(std::max(_settings->Network.UdpConnectTimeout, _settings->Network.UdpConnectRetry))};
+    uint32_t connect_timeout_ms {numeric_cast<uint32_t>(std::max(_settings->ClientNetwork.UdpConnectTimeoutMs, _settings->ClientNetwork.UdpConnectRetryPeriodMs))};
 
     if (_connectStartTime != nanotime::zero && now - _connectStartTime >= std::chrono::milliseconds {connect_timeout_ms}) {
         logging::write(logging::type::warning, "UDP connect timeout to server '{}:{}'", _requestHost, _remotePort);
@@ -277,7 +276,7 @@ void NetworkClientConnection_UdpSockets::ServiceConnect(nanotime now)
         return;
     }
 
-    if (_lastConnectSend != nanotime::zero && now - _lastConnectSend < MakeOptions().ConnectRetry) {
+    if (_lastConnectSend != nanotime::zero && now - _lastConnectSend < std::chrono::milliseconds {std::max(_settings->ClientNetwork.UdpConnectRetryPeriodMs, 1)}) {
         return;
     }
 

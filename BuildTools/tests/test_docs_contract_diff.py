@@ -196,6 +196,32 @@ class DocumentationContractDiffTests(unittest.TestCase):
             docs_contract_diff.generic_contract_digest("package", current["package"]),
         )
 
+    def test_retired_video_collection_of_the_baseline_reports_removed_entries(self) -> None:
+        current = _load_current_models()
+        current["video"].pop("fullscreen_rules", None)
+        baseline = copy.deepcopy(current)
+        retired_entries = [copy.deepcopy(baseline["video"]["embedded_rules"][0]) for _ in range(2)]
+
+        for index, entry in enumerate(retired_entries):
+            entry["id"] = f"video.fullscreen.retired-{index}"
+
+        baseline["video"]["fullscreen_rules"] = retired_entries
+
+        report = docs_contract_diff.generate_contract_diff(
+            baseline, current, _empty_dispositions()
+        )
+
+        self.assertEqual(report["domains"]["video"]["summary"]["change_count"], 2)
+        self.assertEqual(report["domains"]["video"]["summary"]["required_disposition_count"], 2)
+        self.assertEqual({entry["domain"] for entry in report["missing_dispositions"]}, {"video"})
+
+        current["video"].pop("embedded_rules")
+
+        with self.assertRaises(docs_contract_diff.ContractDiffError):
+            docs_contract_diff.generate_contract_diff(
+                baseline, current, _empty_dispositions()
+            )
+
     def test_map_enum_source_line_movement_is_provenance_only(self) -> None:
         baseline = _load_current_models()
         current = copy.deepcopy(baseline)

@@ -313,12 +313,6 @@ auto Critter::GetPlayerForSend() const noexcept -> refcount_nptr<Player>
     return nptr<Player>(_player.load(std::memory_order_acquire)).try_hold_ref();
 }
 
-auto Critter::GetOfflineTime() const -> timespan
-{
-    FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED, NOT_DESTROYING);
-    return GetControlledByPlayer() && _player.load(std::memory_order_acquire) == nullptr ? _engine->GameTime.GetFrameTime() - _playerDetachTime : timespan::zero;
-}
-
 auto Critter::CheckFind(CritterFindType find_type) const noexcept -> bool
 {
     FO_VALIDATE_ENTITY(LOCKED, NOT_DESTROYED);
@@ -349,7 +343,6 @@ void Critter::MarkIsForPlayer()
 
     SetControlledByPlayer(true);
     SetIsPlayerOffline(true);
-    _playerDetachTime = _engine->GameTime.GetFrameTime();
 
     if (map) {
         map->RefreshCritterPlayerState(this);
@@ -401,7 +394,6 @@ void Critter::AttachPlayer(ptr<Player> player)
     }
 
     player->SetControlledCritterId(GetId());
-    player->SetLastControlledCritterId(GetId());
     player->SetControlledCritter(this);
 }
 
@@ -424,7 +416,6 @@ void Critter::DetachPlayer()
     }
 
     player->Release();
-    _playerDetachTime = _engine->GameTime.GetFrameTime();
 
     // Only the observers learn of it: the departing player is already unlinked
     SetIsPlayerOffline(true);

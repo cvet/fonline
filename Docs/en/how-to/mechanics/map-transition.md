@@ -43,11 +43,10 @@ Walking onto a hex must start a map change, and the Engine's hook for "a critter
 | Symbol | Side | Role in the recipe |
 | --- | --- | --- |
 | `script.property.Item.IsTrigger` | server | Includes the pad in trigger lookup and movement-trigger processing |
-| `script.property.Item.TriggerScript` | server | Names the `[[ItemTrigger]]` function the Engine calls for each entry and exit |
 | `script.property.Item.TriggerPolicy` | server | The pad uses the default `GroupBoundary`. See [movement trigger policy](../content/map-format.md) for individual pads and repeated arrivals. |
 | `script.property.Item.NoBlock` | server | Must be true on the pad, or the walk cannot end on its hex |
 | `script.property.Item.ShootThru` | server | Must be true too; a pad that stops shots also blocks movement |
-| `script.event.server.Game.OnStaticItemWalk` | server | Fires for the same crossing after the trigger script; the test counts it |
+| `script.event.server.Game.OnStaticItemWalk` | server | Fires for each entry and exit of any static trigger; the recipe handles its own pads, and the test counts the calls |
 | `script.method.server.Entity.StartTimeEvent#b494dfd4a4fa81ea` | server | `StartTimeEvent(timespan delay, callback(void,Entity,any[]) func, any[] data)` carries the destination to the deferred half |
 | `script.method.server.Game.GetMap#28a9744f2e2f208e` | server | `GetMap(hstring mapPid, int32 skipCount = 0)` resolves the destination by prototype id |
 | `script.method.server.Critter.GetMap` | server | Names the source map |
@@ -62,7 +61,7 @@ Walking onto a hex must start a map change, and the Engine's hook for "a critter
 | `script.method.server.Game.LoadCritter#e4b9bdc5bdeb7919` | server | `LoadCritter(ident crId, bool forPlayer)` restores a record off the map, into a new off-map group |
 | `script.method.server.Game.LoadCritter#f50433829d33781c` | server | `LoadCritter(ident crId, bool forPlayer, Map map)` restores it onto a map |
 
-`[[ItemTrigger]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` and `ZERO_TIMESPAN` are backend built-ins, and the `///@ Property` lines are project metadata.
+`[[ModuleInit]]`, `[[Event]]`, `[[TimeEvent]]`, `[[Async]]`, `StaticItem`, `Entity.IsDestroyed` and `ZERO_TIMESPAN` are backend built-ins, and the `///@ Property` lines are project metadata.
 
 ## Minimal example
 
@@ -78,7 +77,7 @@ Declare the exit data as server properties of the pad item. They are set per pla
 ///@ Property Item Server bool ExitNeedsKey
 ```
 
-The prototype names the trigger function and turns the item into a trigger. `NoBlock` and `ShootThru` are required: the Engine marks a hex as move-blocked when a static item lacks `NoBlock` and as both shoot- and move-blocked when it lacks `ShootThru` (`StaticMap::ApplyItemToField` in `Source/Server/StaticMap.cpp`), so a walk to such a pad hex ends at once as `HexBusy`:
+The prototype turns the item into a trigger. `NoBlock` and `ShootThru` are required: the Engine marks a hex as move-blocked when a static item lacks `NoBlock` and as both shoot- and move-blocked when it lacks `ShootThru` (`StaticMap::ApplyItemToField` in `Source/Server/StaticMap.cpp`), so a walk to such a pad hex ends at once as `HexBusy`:
 
 ```ini
 [ProtoItem]
@@ -88,7 +87,6 @@ $Text russ = "Площадка выхода"
 NoBlock = True
 ShootThru = True
 IsTrigger = True
-TriggerScript = MapTransition::OnExitPad
 ```
 
 A placement in the map file supplies the destination, and `ExitNeedsKey` locks the pad:
@@ -104,14 +102,14 @@ ExitHex = 10 10
 ExitNeedsKey = True
 ```
 
-The trigger is called for every entry and every exit of the hex, in the walking step, after the critter's hex was changed (`Map::VerifyTrigger` in `Source/Server/Map.cpp`, called from `ServerEngine::ProcessCritterMovingBySteps`). Ignore exits, apply the rule that needs only the critter and the pad, and hand the rest to a time event. The destination travels as timer data, so nothing but values crosses into the deferred half:
+The `[[ModuleInit]]` function `InitMapTransition` subscribes one handler to `Game.OnStaticItemWalk`. The Engine fires this event for the entries and exits of every static trigger, in the walking step, after the critter's hex was changed (`Map::VerifyTrigger` in `Source/Server/Map.cpp`, called from `ServerEngine::ProcessCritterMovingBySteps`). Ignore exits and the triggers that belong to other mechanics, apply the rule that needs only the critter and the pad, and hand the rest to a time event. The destination travels as timer data, so nothing but values crosses into the deferred half:
 
 ```angelscript
-// The pad names this function in its TriggerScript; the engine calls it once for each entry and each exit of a hex
-[[ItemTrigger]]
-void OnExitPad(Critter cr, StaticItem pad, bool entered, mdir dir)
+// The engine reports every static trigger here, once for each entry and each exit, so the handler picks its own pads
+[[Event]]
+void OnStaticItemWalk(StaticItem pad, Critter cr, bool entered, mdir dir)
 {
-    if (!entered) {
+    if (!entered || pad.ProtoId != PadPid) {
         return;
     }
 
@@ -182,7 +180,7 @@ Why each step is there:
 
 ### The naive variant fails
 
-`MapTransition_NaivePad` in `Content/MapTransition.fopro` names a trigger script from `Scripts/Tests/Test_MapTransition.fos` that calls `TransferToMap` directly inside the walking step. The walking step covers the walking critter and its map, so the destination map is uncovered:
+`MapTransition_NaivePad` in `Content/MapTransition.fopro` has its own `OnStaticItemWalk` handler in `Scripts/Tests/Test_MapTransition.fos`, which calls `TransferToMap` directly inside the walking step. The walking step covers the walking critter and its map, so the destination map is uncovered:
 
 ```angelscript
     try {
@@ -250,7 +248,7 @@ error=GenericException: Critter data base loading error
 error=GenericException: Cannot restore critter on stored map
 ```
 
-The client scenario starts the server with the `RecipeNetworkTests` sub-config (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `Server.DbStorage = Memory`), waits for `map_transition_waiting_for_client` and starts a headless client with the `RecipeClient` sub-config. The test waits for the player's critter on the yard, walks it to the hall pad and requires two transfers, the second from the yard, and the client's `map_transition_client_map_loaded` report.
+The client scenario starts the server with the `RecipeNetworkTests` sub-config (`Testing.Enabled`, `Testing.TestTimeout = 60000`, `DataBase.Storage = Memory`), waits for `map_transition_waiting_for_client` and starts a headless client with the `RecipeClient` sub-config. The test waits for the player's critter on the yard, walks it to the hall pad and requires two transfers, the second from the yard, and the client's `map_transition_client_map_loaded` report.
 
 To run the in-process suite against an existing bake, from the build directory (PowerShell; on Linux use `./Binaries/Server-Linux-x64/FOMECH_ServerHeadless`):
 
@@ -258,11 +256,11 @@ To run the in-process suite against an existing bake, from the build directory (
 & ".\Binaries\Server-Windows-win64\FOMECH_ServerHeadless.exe" -ApplyConfig "<sandbox>\FOnlineMechanicsSandbox.fomain" -ApplySubConfig RecipeTests -Testing.Filter "map_transition."
 ```
 
-The restart pair uses `-ApplySubConfig RecipeRestart -Server.DbStorage "JSON <empty-directory>"` with the filters `map_transition_restart_write.` and then `map_transition_restart_verify.` on the same directory.
+The restart pair uses `-ApplySubConfig RecipeRestart -DataBase.Storage "JSON <empty-directory>"` with the filters `map_transition_restart_write.` and then `map_transition_restart_verify.` on the same directory.
 
 ## Managed C#
 
-Status `shape`: an Engine test parses `Managed/Recipes/MapTransition.cs` and compares its `///@` lines with the AngelScript module; no Engine lane compiles or runs it. The trigger is an `[ItemTrigger]` method and the deferred half a `[TimeEvent]` method, both `internal` because the Engine dispatches them. The two covers become awaited helpers that return `false` when an entity is gone, so each is a condition of its own; the widening reads:
+Status `shape`: an Engine test parses `Managed/Recipes/MapTransition.cs` and compares its `///@` lines with the AngelScript module; no Engine lane compiles or runs it. The trigger handler is an `[Event]` method that a `[ModuleInit]` method subscribes, and the deferred half is a `[TimeEvent]` method; all three are `internal` because the Engine dispatches them. The two covers become awaited helpers that return `false` when an entity is gone, so each is a condition of its own; the widening reads:
 
 ```csharp
         // Entering a map also enters its location, which only a covered map can name; widening may hand the cover over
@@ -284,7 +282,7 @@ Status `shape`: an Engine test parses `Managed/Recipes/MapTransition.cs` and com
 ///@ Event Server Game OnMapTransition(Critter cr, Map? from, Map to)
 ```
 
-- **What stays in the game project.** Which pads exist, their keys and costs, what the player sees during the change, and the rule for temporary destinations. The Engine supplies the trigger call, the transfer and the persistence behavior; the cover sequence is the project's code.
+- **What stays in the game project.** Which pads exist, their keys and costs, what the player sees during the change, and the rule for temporary destinations. The Engine supplies the trigger event, the transfer and the persistence behavior; the cover sequence is the project's code.
 
 ## See also
 

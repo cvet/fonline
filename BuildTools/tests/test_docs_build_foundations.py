@@ -122,14 +122,13 @@ class BuildFoundationsDocumentationTests(unittest.TestCase):
         for field in fields:
             self.assertIn(f"`{field}`", guide)
         self.assertIn("`RecursiveInput` appears in older project files", guide)
-        self.assertIn("Render.RenderDebug = True", guide)
+        self.assertIn("Render.BackendDebug = True", guide)
         self.assertNotIn("Render.Debug = True", guide)
         for behavior in (
             "String values append with a space",
             "vectors append elements",
             "numeric values add",
             "booleans use logical OR",
-            "enums use bitwise OR",
         ):
             self.assertIn(behavior, guide)
 

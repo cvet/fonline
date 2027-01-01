@@ -55,9 +55,6 @@ Continue with the [canonical reference](../../en/reference/script-api/migrations
 <a id="symbol-migration-property-item-isstatic-5e837e559e"></a>
 - [`symbol-migration-property-item-isstatic-5e837e559e`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-isstatic-5e837e559e)
 
-<a id="symbol-migration-property-item-sceneryscript-b11ef9150f"></a>
-- [`symbol-migration-property-item-sceneryscript-b11ef9150f`](../../en/reference/script-api/migrations.md#symbol-migration-property-item-sceneryscript-b11ef9150f)
-
 <a id="symbol-migration-property-critter-scriptid-dd3bdf607f"></a>
 - [`symbol-migration-property-critter-scriptid-dd3bdf607f`](../../en/reference/script-api/migrations.md#symbol-migration-property-critter-scriptid-dd3bdf607f)
 

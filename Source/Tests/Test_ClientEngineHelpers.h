@@ -1203,10 +1203,10 @@ namespace ClientEngineTest
         // fixture binds no shader, so each call is expected to be rejected once the slot is resolved
         EffectType[] effectTypes = {
             EffectType::GenericSprite, EffectType::CritterSprite, EffectType::TileSprite,
-            EffectType::RoofSprite, EffectType::RainSprite, EffectType::SkinnedMesh,
-            EffectType::Interface, EffectType::Primitive, EffectType::Light, EffectType::Fog,
+            EffectType::RoofSprite, EffectType::SkinnedMesh,
+            EffectType::Interface, EffectType::Primitive, EffectType::Light,
             EffectType::FlushRenderTarget, EffectType::FlushPrimitive, EffectType::FlushMap,
-            EffectType::FlushLight, EffectType::FlushFog, EffectType::Offscreen};
+            EffectType::FlushLight, EffectType::Offscreen};
 
         int slotRejections = 0;
         for (uint i = 0; i < effectTypes.length(); i++) {
@@ -1359,7 +1359,6 @@ namespace ClientEngineTest
         // Each probe passes media or a path the fixture cannot resolve; the bit records whether it was rejected
         try { Game.PlaySound("NoSuchSound.wav"); } catch { ClientRejectionCount |= 1; }
         try { Game.PlayMusic("NoSuchMusic.ogg", timespan()); } catch { ClientRejectionCount |= 2; }
-        try { Game.PlayVideo("NoSuchVideo.ogv", true, false); } catch { ClientRejectionCount |= 4; }
         try { Game.CreateVideoPlayback("NoSuchVideo.ogv", false); } catch { ClientRejectionCount |= 8; }
         string[] noFont = {"NoSuchFont"};
         int[] noRanges = {};
@@ -1369,9 +1368,6 @@ namespace ClientEngineTest
         try { Game.SaveScreenshot(""); } catch { ClientRejectionCount |= 128; }
         try { Game.SaveText("", "text"); } catch { ClientRejectionCount |= 256; }
         try { Game.CaptureScreenshot(-1); } catch { ClientRejectionCount |= 512; }
-
-        // Video playback is idle, so the query must answer false rather than fail
-        if (Game.IsVideoPlaying()) return -1;
 
         return 0;
     }
@@ -1545,7 +1541,7 @@ namespace ClientEngineTest
             runtime_source->AddFile(script_resource, make_script(compiler_resources));
         }
 
-        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Primitive_Fog", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "Flush_Fog", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
+        for (string_view name : {"ImGui_Default", "2D_Default", "2D_NoDepth", "Primitive_Default", "Primitive_Light", "Flush_RenderTarget", "Flush_Primitive", "Flush_Map", "Flush_Light", "3D_Skinned", "ModelShadow_Blur", "Particles_ColorMulAtlas", "Particles_ColorAddAtlas", "Particles_ColorSubAtlas", "Particles_DistortionAtlas", "Particles_DistortionAddAtlas"}) {
             runtime_source->AddFile(strex("Effects/{}.fofx", name).str(), "[Effect]\nPasses = 1\n");
             runtime_source->AddFile(strex("Effects/{}.fofx-1-info", name).str(), "[EffectInfo]\n");
         }
@@ -1774,7 +1770,6 @@ void main(void)
         writer.write<int32_t>(0);
         writer.write<int32_t>(0);
         writer.write<int32_t>(0);
-        writer.write_string({});
     }
 
     inline void WriteRuntimeModelDescriptionLinkPrefix(data_writer& writer)
@@ -1935,6 +1930,11 @@ BoundsMaxZ = 1 1 1 1
                                            ModelAnimationEvent {.Name = "TestMiddle", .Bone = "Root", .Time = 0.5f},
                                            ModelAnimationEvent {.Name = "TestEnd", .Bone = {}, .Time = 1.0f},
                                        };
+
+                                       // The limb carries a moment of its own, right after the plain one
+                                       if (use_two_bone_rig) {
+                                           animation.Events.insert(animation.Events.begin() + 2, ModelAnimationEvent {.Name = "TestLimb", .Bone = "Limb", .Time = 0.3f});
+                                       }
 
                                        ModelAnimationJointSource joint {};
                                        joint.OutputName = "Root";

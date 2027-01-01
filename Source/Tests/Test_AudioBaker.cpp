@@ -476,6 +476,21 @@ TEST_CASE("AudioBaker")
         CHECK(decoded.SampleRate == sample_rate);
     }
 
+    SECTION("EveryIndexedFormatHasItsLoader")
+    {
+        // An unknown extension is skipped in silence, so only broken content shows that the format is really read
+        for (string_view audio_format : ResourceExtensions::AudioFormats) {
+            CAPTURE(audio_format);
+
+            TestRig rig {};
+            rig.AddSourceFile(strex("Sfx/Broken.{}", audio_format).str(), string_view {"not audio"});
+
+            AudioBaker baker {rig.MakeContext()};
+            CHECK_THROWS_AS(baker.BakeFiles(rig.GetAllSourceFiles(), ""), AudioBakerException);
+            CHECK(rig.Outputs.empty());
+        }
+    }
+
     SECTION("BakesOnlyExplicitTarget")
     {
         vector<int16_t> samples {MakeSineFrames(frame_count, 1, sample_rate)};

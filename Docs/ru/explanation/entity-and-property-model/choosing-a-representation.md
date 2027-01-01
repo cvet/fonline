@@ -7,7 +7,7 @@ permalink: /Docs/ru/explanation/entity-and-property-model/choosing-a-representat
 ---
 
 # Выбор представления игровых данных
-<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"7fbe83584bcdd294de40b8f84b34f30b95951f2ac91af64dba95ee7e6cec14dc"} -->
+<!-- docs-translation: {"document_id":"choosing-a-data-representation","locale":"ru","source_path":"Docs/en/explanation/entity-and-property-model/choosing-a-representation.md","source_sha256":"ce4d77d8a256d29e90caca05dfd9d03ca3aac01797ce561bb7051ae1679ce00a"} -->
 Engine предлагает несколько способов придать игровому понятию форму: стартовая
 настройка (setting), строка каталога FixedType, свойство или компонент
 прототипа, запись RefType, раскладка ValueType или полноценная сущность. Они
@@ -75,8 +75,10 @@ baker, прежде чем полагаться на сочетание флаг
   принадлежит сущности, свойству или владеющему сервису среды выполнения.
 - **Идентичность:** ключ с точкой `Group.Name`. Baker отклоняет объявление без
   группы. Парсер конфигурации считает неизвестное имя с точкой пользовательской
-  настройкой проекта, поэтому опечатка во встроенном ключе может выглядеть
-  допустимой; покрывайте каждую важную настройку точечным тестом, как советует
+  настройкой проекта, поэтому опечатка во встроенном ключе видна только по строке
+  `Unknown setting` в журнале запекания, а [упразднённое имя
+  движка](../../reference/settings/configuration-and-data-sources.md#настройки-только-для-чтения-и-упразднённые-имена)
+  отклоняется. Покрывайте каждую важную настройку точечным тестом, как советует
   [руководство по конфигурации проекта](../../how-to/build/project-configuration.md).
 - **Миграция:** вида правила миграции для настроек нет. Переименование —
   согласованное изменение объявления и каждой конфигурации, которая её задаёт.

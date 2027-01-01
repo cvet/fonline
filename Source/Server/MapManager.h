@@ -95,7 +95,9 @@ private:
     };
 
     auto IsCritterSeeCritter(ptr<const Map> map, ptr<const Critter> cr, ptr<const Critter> target) const -> CritterVisibilityMode;
+    auto GetCritterLook(ptr<const Map> map, ptr<const Critter> cr, ptr<Critter> target) const -> CritterVisibilityMode;
     void ProcessCritterLook(ptr<Map> map, ptr<Critter> cr, ptr<Critter> target);
+    void RemoveOutOfSight(ptr<Map> map, ptr<Critter> cr);
     void Transfer(ptr<Critter> cr, nptr<Map> map, mpos hex, mdir dir, optional<int32_t> safe_radius, ident_t group_cr_id);
     auto PrepareOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
     auto FindOffMapGroup(ptr<Critter> cr, ident_t group_cr_id) -> shared_ptr<OffMapGroup>;
@@ -111,7 +113,6 @@ private:
     auto LoadRuntimeStaticItems(ptr<Map> map, const_span<ptr<StaticItem>> source_items, mpos dest_hex, mpos source_hex, int64_t id_offset) -> vector<ident_t>;
     auto IsStaticMapReady(const PendingStaticMap& static_map) const -> bool;
     auto ReadStaticMap(ptr<const ProtoMap> map_proto) -> shared_ptr<StaticMap>;
-    void BindStaticItemScripts(string_view map_name, ptr<StaticItem> item);
     auto RequestStaticMap(ptr<const ProtoMap> proto, bool in_background) -> PendingStaticMap;
     void RetainStaticItems(const_span<ptr<StaticItem>> items);
     void EndStaticMapUse() noexcept;

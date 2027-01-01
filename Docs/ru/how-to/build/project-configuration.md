@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/build/project-configuration.html
 ---
 
 # Конфигурация игрового проекта
-<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"52e906774f7f10f3bc9d75dc9b9278cdf7acbc8d776692ddee8fc8b6e264a2f3"} -->
+<!-- docs-translation: {"document_id":"project-configuration","locale":"ru","source_path":"Docs/en/how-to/build/project-configuration.md","source_sha256":"47a6e29e48a60cb77495a0f7437880d4642987b470aa6978e352c0f47802e57d"} -->
 Руководство показывает, как embedding project должен создавать `.fomain`,
 resource packs и именованные sub-configs. Точная runtime model описана в
 [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md), а
@@ -88,7 +88,7 @@ SetOption(FO_NICE_NAME "My Game")
 
 **В обоих режимах** затем применяются локальные предпочтения из выбранного
 кэша, обычные параметры командной строки и вычисляемые автоматически
-настройки. Используйте полные имена, например `Server.DbStorage`.
+настройки. Используйте полные имена, например `DataBase.Storage`.
 Если настройка меняется после обновления ресурсов, см. разделы
 [Обновление клиента](../../explanation/runtime/client-updater.md)
 и [Конфигурация и источники данных](../../reference/settings/configuration-and-data-sources.md).
@@ -102,46 +102,55 @@ SetOption(FO_NICE_NAME "My Game")
 ```ini
 Common.GameName = My Game
 Common.GameVersion = 0.1.0
-
-Network.ServerPort = 4000
-Network.WebSocketPort = 4001
-
-Server.DbStorage = Memory
-ServerNetwork.DisableNetworking = False
-
-Baking.BakeLanguages = engl russ
-Baking.BakeOutput = Baking
+Common.Languages = engl russ
 Common.ResourcesPath = Resources
-Common.PlatformBinariesPath = PlatformBinaries
 Common.CachePath = Cache
+Common.PlatformBinariesPath = PlatformBinaries
 
-ManagedScript.Assemblies = MyGame
 ManagedScript.ProjectName = MyGame
-ManagedScript.TargetFramework = net10.0
 ManagedScript.MsBuild = dotnet msbuild
 ManagedScript.Dirs = Engine/Source/Scripting/Managed/CoreScripts Scripts
 ManagedScript.Analyzers = Engine/Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj
+
+Network.ServerPort = 4000
+Network.WebSocketPort = 4001
+ServerNetwork.DisableNetworking = False
+
+Baking.BakeOutput = Baking
+
+DataBase.Storage = Memory
 ```
+
+Группа настройки определяет, в какие профили она попадает. В клиентском профиле
+есть только то, что читает клиент; см.
+[Получатели группы](../../reference/settings/configuration-and-data-sources.md#получатели-группы).
 
 Неизвестные имена становятся project custom settings, доступными через
 `GetCustomSetting` / `FindCustomSetting`; config baker отмечает каждое как
-`Unknown setting <name> = <value>`, не прерывая bake, и записывает его только в
-baked server profile. Это намеренное поведение для
+`Unknown setting <name>`, не прерывая bake, и записывает его только в полный
+серверный профиль. Неизвестное имя `Packaging.*` или `Android.*` не попадает ни
+в один профиль. Это намеренное поведение для
 game-owned configuration, но опечатка в имени built-in setting поэтому может
 выглядеть допустимой. Добавляйте focused project test для каждого content ID,
 port/profile, prototype name, path или custom setting, влияющего на startup или
 gameplay.
 
-Значения с начальным `+` накапливаются вместо замены. Strings добавляются через
-пробел, vectors получают новые elements, числовые значения складываются,
-booleans используют logical OR, а enums: bitwise OR. Используйте это осознанно
-и проверяйте итоговое значение, не предполагая list-only behavior.
+Значение настройки Engine с начальным `+` накапливается вместо замены. Strings
+добавляются через пробел, vectors получают новые elements, числовые значения
+складываются, а booleans используют logical OR. Используйте это осознанно
+и проверяйте итоговое значение, не предполагая list-only behavior. У project
+custom setting нет типа: `+` отбрасывается, и значение заменяет прежнее.
+`Name += value` соединяется только с более ранней строкой той же секции, поэтому
+sub-config дополняет значение основной секции записью `Name = +value`. Упаковщик
+значений не складывает: настройка, которую он читает, должна содержать значение
+целиком, а запись с начальным `+` останавливает упаковку.
+
 `$ENV{NAME}` и `$FILE{path}` разрешаются при чтении authored config, в том числе
 во время baking, поэтому конкретные значения могут попасть в generated internal
 configs. `$TARGET_ENV{NAME}` и `$TARGET_FILE{path}` остаются directives во время
-baking и разрешаются только тогда, когда их читает target application; текущий
-packager не предоставляет общий resolver target directives. Не храните
-credentials в tracked config, используйте target forms для runtime secrets и
+baking и разрешаются только тогда, когда их читает target application. Для
+настроек упаковщика это сам упаковщик: он раскрывает все четыре формы на машине,
+где собирается пакет. Не храните credentials в tracked config, используйте target forms для runtime secrets и
 следуйте [Security and Secrets](../release/security-and-secrets.md) для command-line,
 logging, signing, CI, rotation и artifact boundaries.
 
@@ -177,7 +186,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки assemblies, analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md). Pack с baker `NativeScript` собирает модули `.cppm` и `.ixx` из своих входных каталогов в одну библиотеку на роль; ему нужен `FO_NATIVE_SCRIPTING`, а конфигурация показана в [руководстве по скриптам на Native C++](../scripting/native-cpp.md). В одной сборке можно включить несколько backends.
+Выбирайте backend явно. Pack AngelScript запекает модули `.fos` через `AngelScriptBaker`; pack Managed компилирует настроенные top-level исходники `.cs` и generated API в target-specific assemblies. Managed pack должен включать Engine CoreScripts и проектные исходники из `ManagedScript.Dirs`; согласуйте с той же сборкой настройки analyzers, extra sources/references и generated directory. Полный контракт backend описан в [Скриптах Managed C#](../scripting/managed-csharp.md). Pack с baker `NativeScript` собирает модули `.cppm` и `.ixx` из своих входных каталогов в одну библиотеку на роль; ему нужен `FO_NATIVE_SCRIPTING`, а конфигурация показана в [руководстве по скриптам на Native C++](../scripting/native-cpp.md). В одной сборке можно включить несколько backends.
 
 Допустимые fields:
 
@@ -211,15 +220,15 @@ Sub-configs являются reviewed overlays для launch mode:
 ```ini
 [SubConfig]
 Name = LocalDev
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ServerNetwork.DisableNetworking = False
-Render.RenderDebug = True
+Render.BackendDebug = True
 
 [SubConfig]
 Name = TutorialSmoke
 Parent = LocalDev
 Tutorial.Automation = True
-Render.HeadlessWindow = True
+Window.Hidden = True
 Render.NullRenderer = True
 Audio.DisableAudio = True
 ```
@@ -275,10 +284,12 @@ parents применяются слева направо: поздние parents
 | `Sub config not found` | Опечатка в имени или section не загружена | Проверьте порядок/имя section и примененный master config |
 | `Parent sub config not found` | Parent расположен позже или отсутствует | Переместите parent перед child или исправьте имя |
 | `Resource pack name not specified` | Отсутствует `Name` | Добавьте уникальное pack name |
+| `Setting is refused` | Имя [упразднено или принадлежит настройке только для чтения](../../reference/settings/configuration-and-data-sources.md#настройки-только-для-чтения-и-упразднённые-имена) | Сделайте то, что говорит сообщение |
+| `Setting does not accept this word` | Значения нет в [списке настройки](../../reference/settings/configuration-and-data-sources.md#значения-из-списка) | Напишите одно из допустимых слов |
 | Сторона получает неожиданный pack | Side-only flag отсутствует или неверен | Разделите packs и проверьте generated resource entries |
 | Incremental bake сохраняет старый output | Изменился pack membership или baker | Выполните `ForceBakeResources` и удаляйте только документированные disposable outputs |
 | Built-in setting выглядит проигнорированным | Победил более поздний sub-config/local config/CLI/auto layer | Проверьте полную precedence chain |
-| Опечатка незаметно стала custom setting | Unknown names намеренно принадлежат проекту | Добавьте settings/content validation test |
+| Опечатка стала custom setting | Unknown names намеренно принадлежат проекту; bake только пишет в журнал `Unknown setting` | Добавьте settings/content validation test |
 
 ## Дисциплина обновлений
 
@@ -314,8 +325,6 @@ SetOptionValues(
 | `FO_AUDIO_ACM` | Baker; декодер Interplay ACM, встроенный кодировщик Ogg Vorbis |
 
 Memory обязательна в Server; для Baker обязательны PNG/TGA/FOFRM и libpng, а для аудио — WAV/Ogg и Vorbis/Ogg. Embedded/APK сохраняют minizip при внешнем ZIP OFF. Stock client читает baked sprites и Vorbis-аудио без импортёров исходников и драйверов БД.
-
-Старые `FO_DISABLE_MONGO`/`FO_DISABLE_SQLITE` завершаются ошибкой; удалите их из кеша/окружения и выберите положительные опции.
 
 `SetOptionValues` и `SetOption` отвергают имя `FO_`, которое не является объявленной опцией, поэтому опечатка в имени компонента останавливает configure на стадии Init, а не оставляет компонент выключенным:
 

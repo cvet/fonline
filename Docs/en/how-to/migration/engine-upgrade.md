@@ -375,11 +375,12 @@ Compare the project's CMake root and `.fomain` against:
 - generated [CMake reference](../../reference/cmake/index.md);
 - [project-local dependency guide](../../../ProjectDependencies.md);
 - generated [settings reference](../../../generated/api/settings.md);
+- [engine settings migration](engine-settings.md), when the project still uses setting names from its tables;
 - [project configuration guide](../build/project-configuration.md);
 - [security and secrets guide](../release/security-and-secrets.md);
 - changed BuildTools validation/package interfaces.
 
-Remove retired options and targets, add required values explicitly, review defaults, and test every sub-config used by CI, development, staging, and production. Re-audit `$ENV`/`$FILE` versus `$TARGET_ENV`/`$TARGET_FILE`, command-line masking tokens, side-specific baked configs, package signing handoff, and secret-bearing CI jobs. A project config should record deliberate product choices instead of inheriting a new default accidentally.
+Remove retired options and targets, add required values explicitly, review defaults, and test every sub-config used by CI, development, staging, and production. Re-audit `$ENV`/`$FILE` versus `$TARGET_ENV`/`$TARGET_FILE`, command-line masking tokens, side-specific baked configs, package signing handoff, and secret-bearing CI jobs. The bake refuses a retired setting name and prints its replacement. A name that neither the Engine nor the project declares only appears in the bake log as `Unknown setting <name>`, so read the log as well. A project config should record deliberate product choices instead of inheriting a new default accidentally.
 
 ## Rebuild generated and baked data
 

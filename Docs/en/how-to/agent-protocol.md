@@ -68,7 +68,7 @@ revision and treat every enabled host as a security-sensitive surface.
 3. Choose discovery. `Agent.Port = 0` selects a free port; set `Agent.EndpointDir`
    so the host writes `<role>-<pid>.json` with its address and identity. Embedded
    clients of a server write `client-<pid>-<index>.json`; with a fixed port each
-   one listens on `Agent.Port + index * Agent.PortStride`.
+   one listens on `Agent.Port + index`.
 4. For anything beyond loopback, add `Agent.Tokens` entries of the form
    `label:scope,scope:secret` and keep the secret in `$TARGET_ENV{NAME}` or
    `$TARGET_FILE{path}`. Narrow the runtime cap with `Agent.Scopes` and audit
@@ -132,7 +132,7 @@ running one, whose handler then ends itself. Acceptance never implies success.
 
 `events/read` returns events after `afterSeq` in ascending order. Topics match
 exactly or as a dotted prefix, so `operation` matches `operation.progress`. The
-journal keeps the newest `Agent.MaxEvents` events; `oldestSeq` tells a reader
+journal keeps the newest 2048 events; `oldestSeq` tells a reader
 what it missed, and a changed `instanceId` means the application restarted and
 cursors start over.
 

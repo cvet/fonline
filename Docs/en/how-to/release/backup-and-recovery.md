@@ -46,7 +46,7 @@ Treat one recoverable release as a compatible unit: immutable server package, ef
 
 ## Identify the durable set
 
-`Server.DbStorage` selects one of these connection forms:
+`DataBase.Storage` selects one of these connection forms:
 
 | Backend | Durable data | Consistency and recovery boundary |
 |---|---|---|
@@ -59,7 +59,7 @@ JSON/SQLite preserve internal directory spaces. See the [connection grammar](../
 
 JSON records use ordinary JSON and SQLite records use CBOR. Both require fresh storage; historical BSON-backed stores have no reader or automatic migration. See [storage formats and upgrade boundary](../../explanation/persistence/#storage-formats-and-upgrade-boundary) before selecting or restoring a backup.
 
-The Engine also opens `DataBase.OpLogPath` and derives the committed-progress path by replacing `.oplog` with `-committed.oplog`. Their default names are `DbPendingChanges.oplog` and `DbPendingChanges-committed.oplog`. A relative path resolves below `Common.UserWritablePath` when that setting is non-empty, and from the server working directory otherwise. Startup rejects only an empty configured path; it does not enforce the `.oplog` suffix. Keep the conventional suffix and verify that the two resolved paths are distinct before deployment.
+The Engine also opens `DataBase.OpLogPath` and, beside it, the committed-progress file with the same name and `-committed` before the extension. Their default names are `DbPendingChanges.oplog` and `DbPendingChanges-committed.oplog`. A relative path resolves below `Common.UserWritablePath` when that setting is non-empty, and from the server working directory otherwise. Startup rejects an empty configured path.
 
 Both oplog files belong to capture and incident evidence. Preserve them with the backend snapshot, even when empty. Never edit, merge, reorder, partially copy, or manually truncate them.
 
@@ -78,7 +78,7 @@ An empty pending file with surviving committed progress means cleanup was interr
 
 Replay is deliberately idempotent within narrow rules: an absent delete is accepted, an identical existing insert is accepted, and an update already contained by the stored document is accepted. A conflicting insert, malformed file, mismatched prefix, replay failure, append failure, or failed truncation stops recovery.
 
-With oplog disabled, the first backend write failure starts database panic. With it enabled, the Engine retries according to `DataBase.ReconnectRetryPeriod`; reaching `DataBase.PanicOpLogSizeThreshold` or failing recovery starts panic. Panic requests application shutdown and, after `DataBase.PanicShutdownTimeout`, forces termination.
+With oplog disabled, the first backend write failure starts database panic. With it enabled, the Engine retries according to `DataBase.ReconnectRetryPeriodMs`; reaching `DataBase.PanicOpLogSizeThreshold` or failing recovery starts panic. Panic requests application shutdown and, after `DataBase.PanicShutdownTimeoutMs`, forces termination. Keep this timeout above `Server.ShutdownGraceMs`, or the process ends while the server is still stopping its workers.
 
 An oplog cannot reconstruct successful changes made after an older backup, and it cannot cover a power loss that the backend did not report. Never combine a stale snapshot and a later oplog and call the result point-in-time recovery.
 

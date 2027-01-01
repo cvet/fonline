@@ -6,7 +6,7 @@ document_id: image-format-guide
 permalink: /Docs/ru/how-to/content/image-format.html
 ---
 
-<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"6047e4cfcd66da3a8e321ba4e52aa007ee975ec85b7873c9477f48f69f87c2e7"} -->
+<!-- docs-translation: {"document_id":"image-format-guide","locale":"ru","source_path":"Docs/en/how-to/content/image-format.md","source_sha256":"1d92a2e9ae9f7358f05751318238df161486814dd5c7224675cc86ee40cecc16"} -->
 
 # Форматы изображений и спрайтов
 
@@ -97,10 +97,9 @@ FOFRM использует `ConfigFile`. Имена регистрозависи
 `Frame`, `Frames`, `FrameOffsets`, `Size`, `FrameSizes`, `GeometryBox`.
 Корень — направление 0. Hex: `[HexDir 1]`..`[HexDir 5]`; square:
 `[SquareDir 1]`..`[SquareDir 7]`. Используйте точные имена с одним пробелом и индексы,
-а не градусы; именованный ноль и старые Dir запрещены. Спрайты объектов вместо этого
+а не градусы; именованный ноль запрещён. Спрайты объектов вместо этого
 используют `GeometryBox` с секциями `[DirAngle N]`, см. [геометрию объекта](#геометрия-объекта-и-углы).
-Имена проверяются до Source/кадров. Диагностика старых имён отмечена
-`FO_TEMPORARY_COMPAT(FofrmLegacyDescriptor, "2026-12-31")`; fallback нет.
+Любое другое имя секции или ключа отвергается до Source/кадров; fallback нет.
 
 Авторская запись: `Key = Value`. Пробел и `\` продолжают логическую строку;
 в Frames пишите по одной ссылке на физическую строку, последнюю без `\`.
@@ -115,8 +114,7 @@ Source наследует относительный бинарный источ
 направления, смещения, тайминг и движение. Корневые преобразования действуют
 на все направления; именованные разделы переопределяют существующие направления.
 Offset прибавляется к смещению исходной последовательности. Source исключает
-Frame/Frames; старый Alias отвергается с маркером
-`FO_TEMPORARY_COMPAT(FofrmWholeCollectionSource, "2026-12-31")`.
+Frame/Frames.
 
 ### Минимальное статическое изображение
 
@@ -429,7 +427,7 @@ geometry, footer и trailing data. Затем factory проверяет инв�
 
 Конкретные RGBA-кадры размещаются в запрошенном `AtlasType`. Factory требует
 положительные размеры, загружает изображение, дублирует однопиксельные края для
-linear filtering и создаёт hit mask из alpha через `Render.SpriteHitValue`.
+linear filtering и создаёт hit mask из alpha через `Render.SpriteHitAlphaThreshold`.
 Тип атласа также входит в ключ cache копируемых спрайтов, поэтому один путь
 может иметь отдельные экземпляры interface/map/one-image.
 

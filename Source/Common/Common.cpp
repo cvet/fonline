@@ -133,21 +133,19 @@ auto HasInterthreadListener(uint16_t port) -> bool
     return Interthread->Listeners.contains(port);
 }
 
-FrameBalancer::FrameBalancer(bool enabled, int32_t sleep, int32_t fixed_fps) :
+FrameBalancer::FrameBalancer(bool enabled, int32_t frame_rate_cap) :
     _enabled {enabled},
-    _sleep {std::chrono::milliseconds {std::max(sleep, 0)}},
-    _yieldAfterLoop {sleep == 0},
-    _fixedFps {fixed_fps}
+    _frameRateCap {frame_rate_cap}
 {
 }
 
-void FrameBalancer::SetFixedFps(int32_t fixed_fps) noexcept
+void FrameBalancer::SetFrameRateCap(int32_t frame_rate_cap) noexcept
 {
-    if (_fixedFps == fixed_fps) {
+    if (_frameRateCap == frame_rate_cap) {
         return;
     }
 
-    _fixedFps = fixed_fps;
+    _frameRateCap = frame_rate_cap;
     _idleTimeBalance = {};
 }
 
@@ -170,9 +168,8 @@ void FrameBalancer::EndLoop()
 
     _loopDuration = nanotime::now() - _loopStart;
 
-    // A frame rate cap outranks the plain per-frame sleep, so a config that keeps Sleep 0 can still be capped
-    if (_fixedFps > 0) {
-        timespan target_time {std::chrono::nanoseconds(iround<uint64_t>(1000.0 / numeric_cast<float64_t>(_fixedFps) * 1000000.0))};
+    if (_frameRateCap > 0) {
+        timespan target_time {std::chrono::nanoseconds(iround<uint64_t>(1000.0 / numeric_cast<float64_t>(_frameRateCap) * 1000000.0))};
         timespan idle_time {target_time - _loopDuration + _idleTimeBalance};
 
         if (idle_time > timespan::zero) {
@@ -192,11 +189,9 @@ void FrameBalancer::EndLoop()
             }
         }
     }
-    else if (_yieldAfterLoop) {
+    else {
+        // A loop without a cap never waits, so it at least leaves the processor to the other threads
         std::this_thread::yield();
-    }
-    else if (_sleep > timespan::zero) {
-        coarse_sleep(_sleep.value());
     }
 }
 

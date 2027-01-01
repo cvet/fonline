@@ -7,12 +7,246 @@
 #include "CacheStorage.h"
 #include "ConfigFile.h"
 #include "FileSystem.h"
-#include "ImGuiStuff.h"
 #include "ResourceDefaults.h"
 
 FO_BEGIN_NAMESPACE
 
 #include "InternalConfig.gen.inc"
+
+struct SettingWords
+{
+    string_view Name {};
+    const_span<string_view> Words {};
+};
+
+struct ReadOnlySetting
+{
+    string_view Name {};
+    string_view Source {};
+};
+
+struct RetiredSetting
+{
+    string_view Name {};
+    // The setting that took over, empty when none did
+    string_view Replacement {};
+    string_view Advice {};
+};
+
+static constexpr array<string_view, 4> RENDER_BACKEND_WORDS {"OpenGL", "Direct3D", "Vulkan", "SDLGpu"};
+// A profile is baked for every platform and may name any backend, a player has only those of this build
+static constexpr array<string_view, 4> BUILT_RENDER_BACKEND_WORDS {
+    FO_HAVE_OPENGL != 0 ? "OpenGL" : "",
+    FO_HAVE_DIRECT_3D != 0 ? "Direct3D" : "",
+    FO_HAVE_VULKAN != 0 ? "Vulkan" : "",
+    FO_HAVE_SDL_GPU != 0 ? "SDLGpu" : "",
+};
+static constexpr array<string_view, 3> IMGUI_COLOR_STYLE_WORDS {"Light", "Classic", "Dark"};
+static constexpr array<string_view, 5> MODEL_QUALITY_WORDS {"Fixed", "Automatic", "Maximum", "Balanced", "Performance"};
+static constexpr array<string_view, 4> PROXY_TYPE_WORDS {"None", "Socks4", "Socks5", "Http"};
+static constexpr array<string_view, 4> SPLASH_LAYOUT_WORDS {"Fit", "Stretch", "Fill", "Center"};
+static constexpr array<string_view, 3> INFO_POSITION_WORDS {"Top", "Center", "Bottom"};
+static constexpr array<string_view, 3> MAP_GRID_TYPE_WORDS {"Static", "Chunked", "Dynamic"};
+
+static constexpr array CHOICE_SETTINGS {
+    SettingWords {SettingNames::Render_Backend, RENDER_BACKEND_WORDS},
+    SettingWords {SettingNames::Render_ImGuiColorStyle, IMGUI_COLOR_STYLE_WORDS},
+    SettingWords {SettingNames::Model_Quality, MODEL_QUALITY_WORDS},
+    SettingWords {SettingNames::ClientNetwork_ProxyType, PROXY_TYPE_WORDS},
+    SettingWords {SettingNames::Updater_SplashLayout, SPLASH_LAYOUT_WORDS},
+    SettingWords {SettingNames::Updater_InfoPosition, INFO_POSITION_WORDS},
+    SettingWords {SettingNames::Server_ProtoMapGridType, MAP_GRID_TYPE_WORDS},
+    SettingWords {SettingNames::Server_MapInstanceGridType, MAP_GRID_TYPE_WORDS},
+};
+
+static constexpr array READ_ONLY_SETTINGS {
+    ReadOnlySetting {SettingNames::Geometry_MapHexWidth, "comes from the build option FO_MAP_HEX_WIDTH"},
+    ReadOnlySetting {SettingNames::Geometry_MapHexHeight, "comes from the build option FO_MAP_HEX_HEIGHT"},
+    ReadOnlySetting {SettingNames::Geometry_MapHexLineHeight, "comes from the build option FO_MAP_HEX_HEIGHT"},
+    ReadOnlySetting {SettingNames::Geometry_MapCameraAngle, "comes from the build option FO_MAP_CAMERA_ANGLE"},
+    ReadOnlySetting {SettingNames::Network_CompatibilityVersion, "is computed by the build"},
+    ReadOnlySetting {SettingNames::Common_Packaged, "is set by the packager"},
+    ReadOnlySetting {SettingNames::Agent_EmbeddedIndex, "is set by the server for its embedded clients"},
+};
+
+// A retired name is refused, because taken for a setting of the project it would change nothing and nobody would notice
+FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+#define REPLACED_SETTING(old_name, group, name, ...) \
+    RetiredSetting \
+    { \
+        old_name, SettingNames::group##_##name, "write " #group "." #name __VA_ARGS__ \
+    }
+#define REMOVED_SETTING(old_name, reason) \
+    RetiredSetting \
+    { \
+        old_name, {}, "remove it, " reason \
+    }
+
+// Ascending by name, which the search relies on
+static constexpr array RETIRED_SETTINGS {
+    REMOVED_SETTING("Agent.MaxEvents", "the limit is fixed"),
+    REMOVED_SETTING("Agent.MaxQueuedOperations", "the limit is fixed"),
+    REMOVED_SETTING("Agent.MaxRunningOperations", "the limit is fixed"),
+    REMOVED_SETTING("Agent.PortStride", "embedded client N listens N ports above Agent.Port"),
+    REPLACED_SETTING("AngelScript.OverrunReportTime", Script, OverrunReportMs, ", one value for every scripting backend"),
+    REMOVED_SETTING("Animation.PreviewActionAnim", "a model rests in the first animation of its description"),
+    REMOVED_SETTING("Animation.PreviewStateAnim", "a model rests in the first animation of its description"),
+    REMOVED_SETTING("Audio.SoundFileExtensions", "sounds are found in every format the audio baker accepts"),
+    REPLACED_SETTING("Baking.BakeLanguages", Common, Languages),
+    REPLACED_SETTING("Baking.BundleCompressLevel", Packaging, BundleCompressLevel),
+    REPLACED_SETTING("Baking.Direct3DLevel9Shaders", Render, Direct3DLevel9),
+    REMOVED_SETTING("Baking.IgnoreMissingBakerWarning", "a missing baker library is only a warning in the log while there is a bake output"),
+    REPLACED_SETTING("Baking.ModelAttachmentMaxExtent", Baking, ModelMaxExtent),
+    REPLACED_SETTING("Baking.ModelAttachmentMinExtent", Baking, ModelMinExtent),
+    REPLACED_SETTING("Baking.ResourcePackCompressLevel", Packaging, ResourcePackCompressLevel),
+    REPLACED_SETTING("Baking.ResourcePackMinCompressGain", Packaging, ResourcePackMinCompressGain),
+    REPLACED_SETTING("Client.ClientPropertiesPackData", Client, PropertyOverlay),
+    REPLACED_SETTING("Client.DefaultSplash", Updater, Splash),
+    REPLACED_SETTING("Client.DefaultSplashPack", Updater, SplashPack),
+    REPLACED_SETTING("Client.DirectMoveExtendAheadSteps", ClientMovement, DirectMoveExtendAheadSteps),
+    REPLACED_SETTING("Client.DirectMoveLeaseRenewSteps", ClientMovement, DirectMoveLeaseRenewSteps),
+    REPLACED_SETTING("Client.DirectMoveLeaseSteps", ClientMovement, DirectMoveLeaseSteps),
+    REPLACED_SETTING("Client.DirectMoveRetargetImmediateAngle", ClientMovement, DirectMoveRetargetImmediateAngle),
+    REPLACED_SETTING("Client.DirectMoveRetargetMinMs", ClientMovement, DirectMoveRetargetMinMs),
+    REPLACED_SETTING("Client.DirectMoveSlide", ClientMovement, DirectMoveSlide),
+    REPLACED_SETTING("Client.DirectMoveTraceSteps", ClientMovement, DirectMoveTraceSteps),
+    REPLACED_SETTING("Client.MoveCatchUpRate", ClientMovement, CatchUpRate),
+    REPLACED_SETTING("Client.MoveCatchUpSmoothMaxMs", ClientMovement, CatchUpSmoothMaxMs),
+    REPLACED_SETTING("Client.UpdaterInfoDelay", Updater, InfoDelayMs),
+    REPLACED_SETTING("Client.UpdaterInfoPos", Updater, InfoPosition, " = Top, Center or Bottom for a value below 0, equal to 0 or above 0"),
+    REPLACED_SETTING("Client.UpdaterSplashLayout", Updater, SplashLayout),
+    REPLACED_SETTING("ClientNetwork.DebugNet", ClientNetwork, LogMessages),
+    REPLACED_SETTING("ClientNetwork.PingPeriod", ClientNetwork, PingPeriodMs),
+    REPLACED_SETTING("ClientNetwork.PingTimeout", ClientNetwork, PingTimeoutMs),
+    REPLACED_SETTING("ClientNetwork.ProxyPass", ClientNetwork, ProxyPassword),
+    REMOVED_SETTING("CritterView.NameOffset", "a project draws the names of critters itself"),
+    REMOVED_SETTING("DataBase.JsonIndent", "the indent is fixed"),
+    REMOVED_SETTING("DataBase.MongoEscapeChar", "the character is a part of the storage format"),
+    REPLACED_SETTING("DataBase.PanicShutdownTimeout", DataBase, PanicShutdownTimeoutMs),
+    REPLACED_SETTING("DataBase.ReconnectRetryPeriod", DataBase, ReconnectRetryPeriodMs),
+    REMOVED_SETTING("Geometry.CritterBlockHex", "nothing reads it"),
+    REMOVED_SETTING("Geometry.MapDataPrefix", "nothing reads it"),
+    REPLACED_SETTING("Geometry.MapFreeMovement", Movement, FreeMovement),
+    REMOVED_SETTING("Geometry.MapSmoothPath", "nothing reads it"),
+    REPLACED_SETTING("Geometry.MaxPathFindLength", Movement, MaxPathFindLength),
+    REPLACED_SETTING("Geometry.PathFindCritterDetour", Movement, PathFindCritterDetour),
+    REPLACED_SETTING("Geometry.PathFindEnclosureProbe", Movement, PathFindEnclosureProbe),
+    REPLACED_SETTING("Hex.FullscreenMouseScroll", Mapper, FullscreenMouseScroll, " for the Mapper, a game declares an option of its own"),
+    REPLACED_SETTING("Hex.ScrollBlockSize", Geometry, ScrollBorderBlockHexes),
+    REMOVED_SETTING("Hex.ScrollFixedDt", "the step of the map camera is fixed"),
+    REPLACED_SETTING("Hex.ScrollSpeed", View, MapScrollSpeed),
+    REPLACED_SETTING("Hex.WindowedMouseScroll", Mapper, WindowedMouseScroll, " for the Mapper, a game declares an option of its own"),
+    REPLACED_SETTING("Hex.ZoomSpeed", View, MapZoomSpeed),
+    REPLACED_SETTING("Input.ConsoleHistorySize", Mapper, ConsoleHistorySize, " for the Mapper, a game declares an option of its own"),
+    REPLACED_SETTING("Input.DisableGamepad", Client, DisableGamepad),
+    REMOVED_SETTING("ManagedScript.Assemblies", "each role has one assembly; the entries of ManagedScript.ExtraSources and ManagedScript.ExtraReferences lose their first field with it"),
+    REMOVED_SETTING("ManagedScript.BakerDryRun", "the baker always compiles the scripts"),
+    REPLACED_SETTING("ManagedScript.ClientPatchesEnabled", Script, ManagedClientPatchesEnabled),
+    REPLACED_SETTING("ManagedScript.DeepTrackEntityWrappers", Script, ManagedDeepTrackEntityWrappers),
+    REPLACED_SETTING("ManagedScript.InteropProbeOnStart", Script, ManagedInteropProbeOnStart),
+    REPLACED_SETTING("ManagedScript.InterpreterOnly", Script, ManagedInterpreterOnly),
+    REPLACED_SETTING("ManagedScript.OverrunReportTime", Script, OverrunReportMs, ", one value for every scripting backend"),
+    REPLACED_SETTING("ManagedScript.ServerPatchesEnabled", Script, ManagedServerPatchesEnabled),
+    REMOVED_SETTING("ManagedScript.TargetFramework", "the framework is the one of the bundled runtime"),
+    REPLACED_SETTING("NativeScript.OverrunReportTime", Script, OverrunReportMs, ", one value for every scripting backend"),
+    REPLACED_SETTING("Network.ArtificalLags", ClientNetwork, ArtificialLagMs),
+    REPLACED_SETTING("Network.ArtificalLagsJitter", ClientNetwork, ArtificialLagJitterMs),
+    REPLACED_SETTING("Network.DisableInterthreadCommunication", ServerNetwork, DisableInterthreadTransport),
+    REPLACED_SETTING("Network.ForceMetadataVersion", ClientNetwork, ForceMetadataVersion),
+    REPLACED_SETTING("Network.MoveLateCatchUpMaxMs", Movement, LateCatchUpMaxMs),
+    REPLACED_SETTING("Network.MoveLateCatchUpMinMs", Network, LinkDelayLateMs),
+    REPLACED_SETTING("Network.MovePlanJoinMaxSteps", Movement, PlanJoinMaxSteps),
+    REPLACED_SETTING("Network.MoveSyncTrace", Movement, SyncTrace),
+    REPLACED_SETTING("Network.UdpConnectRetry", ClientNetwork, UdpConnectRetryPeriodMs),
+    REPLACED_SETTING("Network.UdpConnectTimeout", ClientNetwork, UdpConnectTimeoutMs),
+    REPLACED_SETTING("Network.UdpMaxResendTimeout", Network, UdpMaxResendTimeoutMs),
+    REPLACED_SETTING("Network.UdpResendMargin", Network, UdpResendMarginMs),
+    REPLACED_SETTING("Network.UdpSendUpdateInterval", ServerNetwork, UdpUpdatePeriodMs),
+    REPLACED_SETTING("Packaging.AppIcon", Packaging, MsiIcon),
+    REPLACED_SETTING("Render.AlwaysOnTop", Window, AlwaysOnTop),
+    REPLACED_SETTING("Render.Animation3dFPS", Render, ModelAndParticleFPS),
+    REPLACED_SETTING("Render.Animation3dSmoothTime", Model, AnimationBlendTimeMs),
+    REMOVED_SETTING("Render.Brightness", "the engine does not correct the brightness of the picture"),
+    REMOVED_SETTING("Render.CritterBodyTurnFactor", "a RotationBone entry of a model description holds the share of its bone"),
+    REMOVED_SETTING("Render.CritterHeadTurnFactor", "a RotationBone entry of a model description holds the share of its bone"),
+    REPLACED_SETTING("Render.CritterTurnAngle", Model, BodyTurnThreshold),
+    REMOVED_SETTING("Render.DefaultParticleDrawHeight", "the baked bounds of a particle size its frame"),
+    REMOVED_SETTING("Render.DefaultParticleDrawWidth", "the baked bounds of a particle size its frame"),
+    REPLACED_SETTING("Render.EggEllipseHeightExt", View, EggEllipseHeightExt),
+    REPLACED_SETTING("Render.EggEllipseWidthExt", View, EggEllipseWidthExt),
+    REPLACED_SETTING("Render.EggTransparencyTransitionFactor", View, EggTransparencyTransitionFactor),
+    REPLACED_SETTING("Render.FixedFPS", Render, FrameRateCap),
+    REPLACED_SETTING("Render.ForceDirect3D", Render, Backend, " = Direct3D for a true value, remove a false one"),
+    REMOVED_SETTING("Render.ForceGlslEsProfile", "only a build with OpenGL ES loads the ES shaders"),
+    REMOVED_SETTING("Render.ForceMetal", "there is no Metal renderer"),
+    REPLACED_SETTING("Render.ForceOpenGL", Render, Backend, " = OpenGL for a true value, remove a false one"),
+    REPLACED_SETTING("Render.ForceSDLGpu", Render, Backend, " = SDLGpu for a true value, remove a false one"),
+    REPLACED_SETTING("Render.ForceVulkan", Render, Backend, " = Vulkan for a true value, remove a false one"),
+    REPLACED_SETTING("Render.Fullscreen", Window, Fullscreen),
+    REMOVED_SETTING("Render.HeadBone", "the RotationBone entries of a model description name the bones that turn"),
+    REPLACED_SETTING("Render.HeadlessWindow", Window, Hidden),
+    REMOVED_SETTING("Render.LegBones", "every bone that no RotationBone entry turns follows the movement animation"),
+    REPLACED_SETTING("Render.MapMaxElevation", View, MapMaxElevation),
+    REMOVED_SETTING("Render.ModelDirectDraw", "3D models on the map always render as cached atlas sprites"),
+    REPLACED_SETTING("Render.ModelDisableShadows", Model, DisableShadows),
+    REPLACED_SETTING("Render.ModelLayerProperties", Mapper, CritterLayerProperties),
+    REPLACED_SETTING("Render.ModelProjFactor", Geometry, WorldUnitPixels),
+    REPLACED_SETTING("Render.ModelQuality", Model, Quality, " = Fixed, Automatic, Maximum, Balanced or Performance for 0, 1, 2, 3 or 4"),
+    REPLACED_SETTING("Render.ModelShadowBlur", Model, ShadowBlur),
+    REPLACED_SETTING("Render.ModelSpriteMaxTextureHeight", Model, MaxSpriteTextureSize, ", one value for both sides"),
+    REPLACED_SETTING("Render.ModelSpriteMaxTextureWidth", Model, MaxSpriteTextureSize, ", one value for both sides"),
+    REPLACED_SETTING("Render.RecreateClientOnError", Client, RecreateOnError),
+    REPLACED_SETTING("Render.RenderDebug", Render, BackendDebug),
+    REMOVED_SETTING("Render.Sleep", "Render.FrameRateCap = 0 yields after every frame"),
+    REPLACED_SETTING("Render.SpriteHitValue", Render, SpriteHitAlphaThreshold),
+    REPLACED_SETTING("Render.WindowCentered", Window, Centered),
+    REPLACED_SETTING("Render.WindowResizable", Window, Resizable),
+    REPLACED_SETTING("Server.CollapseLogOnStart", ServerWindow, CollapseLog),
+    REPLACED_SETTING("Server.ConnectionProcessPeriodMs", ServerNetwork, ConnectionProcessPeriodMs),
+    REPLACED_SETTING("Server.CritterMovingPeriodMs", ServerMovement, UpdatePeriodMs),
+    REPLACED_SETTING("Server.DbStorage", DataBase, Storage),
+    REPLACED_SETTING("Server.FrameTimePeriodNs", Server, FrameTimePeriodUs, " in microseconds, a thousandth of the old value"),
+    REPLACED_SETTING("Server.LockMaxWaitTime", ServerWindow, LockTimeoutMs),
+    REPLACED_SETTING("Server.MaxServerLogLines", ServerWindow, MaxLogRecords),
+    REPLACED_SETTING("Server.MoveBridgeCatchUpMaxMs", ServerMovement, BridgeCatchUpMaxMs),
+    REPLACED_SETTING("Server.MoveBridgeReportHexes", ServerMovement, BridgeReportHexes),
+    REPLACED_SETTING("Server.MoveFinishCatchUpMaxMs", ServerMovement, FinishCatchUpMaxMs),
+    REMOVED_SETTING("Server.NoStart", "the windowed server starts at once and its button stops it"),
+    REPLACED_SETTING("Server.ServerHeight", ServerWindow, Height),
+    REPLACED_SETTING("Server.ServerPropertiesPackData", Server, PropertyOverlay),
+    REPLACED_SETTING("Server.ServerWidth", ServerWindow, Width),
+    REPLACED_SETTING("Server.SyncPeriodMs", Server, SyncPointPeriodMs),
+    REPLACED_SETTING("ServerNetwork.ClientPingTime", ServerNetwork, PingPeriodMs),
+    REPLACED_SETTING("ServerNetwork.HandshakeTimeout", ServerNetwork, HandshakeTimeoutMs),
+    REPLACED_SETTING("ServerNetwork.InactivityDisconnectTime", ServerNetwork, InactivityTimeoutMs),
+    REPLACED_SETTING("ServerNetwork.ListenRetryDelay", ServerNetwork, ListenRetryPeriodMs),
+    REPLACED_SETTING("ServerNetwork.ListenRetryTime", ServerNetwork, ListenRetryTimeoutMs),
+    REPLACED_SETTING("ServerNetwork.LoginTimeout", ServerNetwork, LoginTimeoutMs),
+    REPLACED_SETTING("ServerNetwork.RejectUdpConnections", ServerNetwork, EnableUdp, " = False for a true value, remove a false one"),
+    REPLACED_SETTING("ServerNetwork.RemoteCallDisconnectTimeMs", ServerNetwork, RemoteCallTimeoutMs),
+    REPLACED_SETTING("ServerNetwork.RemoteCallWarningIntervalMs", ServerNetwork, RemoteCallWarningPeriodMs),
+    REPLACED_SETTING("ServerNetwork.WssCertificate", ServerNetwork, WssCertificatePath),
+    REPLACED_SETTING("ServerNetwork.WssPrivateKey", ServerNetwork, WssPrivateKeyPath),
+    REPLACED_SETTING("Timer.DeltaTimeCap", Common, DebugFrameTimeCapMs),
+    REPLACED_SETTING("View.DepartedMapRetainTime", View, DepartedMapRetainMs),
+    REMOVED_SETTING("View.DisableFog", "a project draws its fog itself"),
+    REMOVED_SETTING("View.DisableIndoorMask", "the mask is drawn only for an effect that reads it"),
+    REPLACED_SETTING("View.FadingDuration", View, FadingDurationMs),
+    REPLACED_SETTING("View.HideNativeCursor", Window, HideNativeCursor),
+    REPLACED_SETTING("View.MapArrivalFrameBudget", View, MapArrivalFrameBudgetMs),
+    REMOVED_SETTING("View.MonitorHeight", "Game.GetDisplaySize() returns the size of the screen"),
+    REMOVED_SETTING("View.MonitorWidth", "Game.GetDisplaySize() returns the size of the screen"),
+    REPLACED_SETTING("View.ScreenHeight", Window, Height),
+    REPLACED_SETTING("View.ScreenWidth", Window, Width),
+    REPLACED_SETTING("Web.BackgroundColor", Packaging, WebBackgroundColor),
+    REPLACED_SETTING("Web.LoadingImage", Packaging, WebLoadingImage),
+};
+
+#undef REPLACED_SETTING
+#undef REMOVED_SETTING
+
+static_assert(std::ranges::adjacent_find(RETIRED_SETTINGS, std::ranges::greater_equal {}, &RetiredSetting::Name) == RETIRED_SETTINGS.end());
 
 auto ResolveSettingValue(string_view setting_name, const string& setting_value, string_view config_dir, bool baking_mode) -> optional<string>
 {
@@ -69,7 +303,7 @@ auto ResolveSettingValue(string_view setting_name, const string& setting_value, 
                 pos = setting_value.find('$', end_pos);
             }
             else {
-                throw SettingsException("Not closed $ tag in settings", setting_name, setting_value);
+                throw SettingsException("Not closed $ tag in settings", setting_name);
             }
         }
         else {
@@ -332,10 +566,6 @@ static void SetEntry(T& entry, string_view value, bool append)
         auto any_value {AnyData::ParseValue(string(value), false, false, AnyData::ValueType::Float64)};
         entry += numeric_cast<float32_t>(any_value.AsDouble());
     }
-    else if constexpr (std::is_enum_v<T>) {
-        auto any_value {AnyData::ParseValue(string(value), false, false, AnyData::ValueType::Int64)};
-        entry = static_cast<T>(static_cast<int64_t>(entry) | any_value.AsInt64());
-    }
     else if constexpr (some_strong_type<T>) {
         auto any_value {AnyData::ParseValue(string(value), false, false, AnyData::ValueType::Int64)};
         entry = T {numeric_cast<typename T::underlying_type>(any_value.AsInt64())};
@@ -379,14 +609,6 @@ static void SetEntry(vector<T>& entry, string_view value, bool append)
             entry.emplace_back(numeric_cast<float32_t>(arr_entry.AsDouble()));
         }
     }
-    else if constexpr (std::is_enum_v<T>) {
-        auto arr_value {AnyData::ParseValue(string(value), false, true, AnyData::ValueType::Int64)};
-        const auto& arr {arr_value.AsArray()};
-
-        for (const auto& arr_entry : arr) {
-            entry.emplace_back(numeric_cast<std::underlying_type_t<T>>(arr_entry.AsInt64()));
-        }
-    }
     else {
         auto arr_value {AnyData::ParseValue(string(value), false, true, AnyData::ValueType::Int64)};
         const auto& arr {arr_value.AsArray()};
@@ -397,16 +619,21 @@ static void SetEntry(vector<T>& entry, string_view value, bool append)
     }
 }
 
-template<typename T>
-static void DrawEntry(string_view name, const T& entry)
+static auto FindRetiredSetting(string_view name) noexcept -> nptr<const RetiredSetting>
 {
-    ImGui::TextUnformatted(strex("{}: {}", name, entry).c_str());
+    auto it {std::ranges::lower_bound(RETIRED_SETTINGS, name, {}, &RetiredSetting::Name)};
+    return it != RETIRED_SETTINGS.end() && it->Name == name ? &*it : nullptr;
 }
 
-template<typename T>
-static void DrawEditableEntry(string_view name, T& entry)
+static auto HasSavedSuccessor(const ConfigFile& config, const RetiredSetting& retired) -> bool
 {
-    DrawEntry(name, entry);
+    if (!retired.Replacement.empty() && config.HasKey("", retired.Replacement)) {
+        return true;
+    }
+
+    // A project that took the option over keeps its name and changes the group
+    string_view option_name {retired.Name.substr(retired.Name.rfind('.'))};
+    return std::ranges::any_of(config.GetSection(""), [option_name](const auto& line) { return line.first.ends_with(option_name) && !FindRetiredSetting(line.first); });
 }
 
 GlobalSettings::GlobalSettings(bool baking_mode) :
@@ -416,11 +643,14 @@ GlobalSettings::GlobalSettings(bool baking_mode) :
         // Auto settings
         _appliedSettings.emplace(SettingNames::Common_UnpackagedSubConfig);
         _appliedSettings.emplace(SettingNames::Common_UserWritablePath);
-        _appliedSettings.emplace(SettingNames::Network_CompatibilityVersion);
         _appliedSettings.emplace(SettingNames::Common_Packaged);
-        _appliedSettings.emplace(SettingNames::Render_RenderDebug);
-        _appliedSettings.emplace(SettingNames::View_MonitorWidth);
-        _appliedSettings.emplace(SettingNames::View_MonitorHeight);
+        _appliedSettings.emplace(SettingNames::Network_CompatibilityVersion);
+        _appliedSettings.emplace(SettingNames::Render_BackendDebug);
+        _appliedSettings.emplace(SettingNames::Geometry_MapHexWidth);
+        _appliedSettings.emplace(SettingNames::Geometry_MapHexHeight);
+        _appliedSettings.emplace(SettingNames::Geometry_MapHexLineHeight);
+        _appliedSettings.emplace(SettingNames::Geometry_MapCameraAngle);
+        _appliedSettings.emplace(SettingNames::Agent_EmbeddedIndex);
     }
 }
 
@@ -456,14 +686,39 @@ void GlobalSettings::ApplyConfigFile(ConfigFile& config, string_view config_dir)
     FO_TRACE_ZONE(Core);
 
     for (auto&& [key, value] : config.GetSection("")) {
-        SetValue(string(key), string(value), config_dir);
+        SetWrittenValue(string(key), string(value), config_dir);
     }
 
     AddResourcePacks(config.GetSections("ResourcePack"), config_dir);
     AddSubConfigs(config.GetSections("SubConfig"), config_dir);
 }
 
-void GlobalSettings::ApplyCommandLine(::fo::CommandLineArgs args)
+void GlobalSettings::ApplyLocalConfig(ConfigFile& config)
+{
+    FO_TRACE_ZONE(Core);
+
+    for (auto&& [key, value] : config.GetSection("")) {
+        string refusal {DescribeNameRefusal(key)};
+
+        if (!refusal.empty()) {
+            // The file may keep the old line beside the new one for an older program that shares it
+            auto retired {FindRetiredSetting(key)};
+
+            if (!retired || !HasSavedSuccessor(config, *retired)) {
+                logging::write(logging::type::warning, "Saved option is skipped: {}", refusal);
+            }
+
+            continue;
+        }
+
+        // The value stays out of the log: it may be a secret
+        if (!TrySetPlayerValue(key, value)) {
+            logging::write(logging::type::warning, "Saved option is skipped: {} does not accept its value", key);
+        }
+    }
+}
+
+void GlobalSettings::ApplyCommandLine(::fo::CommandLineArgs args, bool installed_client)
 {
     FO_TRACE_ZONE(Core);
 
@@ -480,9 +735,27 @@ void GlobalSettings::ApplyCommandLine(::fo::CommandLineArgs args)
         // The writable root was taken from this argument and resolved before anything was read, and applied again
         // as a setting value it would lose that resolution
         if (key != CommandLineSettings::ApplyConfig && key != CommandLineSettings::ApplySubConfig && key != SettingNames::Common_UserWritablePath) {
-            string shown {IsSecretSettingName(key) ? string("***") : value};
-            logging::write(logging::type::info, "Set {} to {}", key, shown);
-            SetValue(key, value);
+            string refusal {DescribeNameRefusal(key)};
+
+            if (refusal.empty()) {
+                string shown {IsSecretSettingName(key) ? string("***") : value};
+                logging::write(logging::type::info, "Set {} to {}", key, shown);
+
+                if (!installed_client) {
+                    SetValue(key, value);
+                }
+                else if (!TrySetPlayerValue(key, value)) {
+                    logging::write(logging::type::warning, "Command line argument is skipped: {} does not accept its value", key);
+                }
+            }
+            else if (installed_client) {
+                logging::write(logging::type::warning, "Command line argument is skipped: {}", refusal);
+            }
+            else {
+                throw SettingsException("Setting is refused", refusal);
+            }
+
+            // A skipped argument is recorded as well, because a project may act on it
             _commandLineArgs.emplace_back(strex("--{}", key).str());
             // Keep option-like values in the value slot; ApplyCommandLine trims the separator
             _commandLineArgs.emplace_back(CommandLineArgs::IsOption(value) ? strex(" {}", value).str() : value);
@@ -542,12 +815,17 @@ void GlobalSettings::ApplyAutoSettings(string_view packaged_runtime_name)
     *FixedSettingForEdit(Common.Packaged) = !_packagedRuntimeName.empty();
 
 #if FO_DEBUG
-    *FixedSettingForEdit(Render.RenderDebug) = true;
+    *FixedSettingForEdit(Render.BackendDebug) = true;
 #endif
 
     if (View.MapDirectDraw) {
         *FixedSettingForEdit(View.MapZoomEnabled) = false;
     }
+
+    *FixedSettingForEdit(Geometry.MapHexWidth) = GameSettings::MAP_HEX_WIDTH;
+    *FixedSettingForEdit(Geometry.MapHexHeight) = GameSettings::MAP_HEX_HEIGHT;
+    *FixedSettingForEdit(Geometry.MapHexLineHeight) = GameSettings::MAP_HEX_LINE_HEIGHT;
+    *FixedSettingForEdit(Geometry.MapCameraAngle) = GameSettings::MAP_CAMERA_ANGLE;
 
     *FixedSettingForEdit(Network.CompatibilityVersion) = !Network.ForceCompatibilityVersion.empty() ? Network.ForceCompatibilityVersion : string_view(FO_COMPATIBILITY_VERSION);
 
@@ -689,11 +967,9 @@ void GlobalSettings::ApplyStartupOverrides(const GlobalSettings& source)
         SetValue(name, value);
     }
 
-    // The frontend has already established these platform values; a new profile cannot change them
+    // The frontend has already established the packaged identity; a new profile cannot change it
     _packagedRuntimeName = source._packagedRuntimeName;
     *FixedSettingForEdit(Common.Packaged) = source.Common.Packaged;
-    *FixedSettingForEdit(View.MonitorWidth) = source.View.MonitorWidth;
-    *FixedSettingForEdit(View.MonitorHeight) = source.View.MonitorHeight;
     _startupOverrides = source._startupOverrides;
 
     if (_setupState == SetupState::Fresh) {
@@ -713,7 +989,7 @@ void GlobalSettings::ApplySubConfigSection(string_view name)
     }
 
     for (auto&& [key, value] : it->Settings) {
-        SetValue(key, value, it->ConfigDir);
+        SetWrittenValue(key, value, it->ConfigDir);
     }
 }
 
@@ -824,7 +1100,14 @@ auto GlobalSettings::GetRuntimeSetting(const string& name) const -> string
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
 
-    return GetCustomSetting(name);
+    if (auto value {FindCustomSetting(name)}) {
+        return *value;
+    }
+
+    // Any other unknown name reads as empty
+    VerifyNameIsNotRetired(name);
+
+    return {};
 }
 
 void GlobalSettings::SetRuntimeSetting(const string& name, const string& value)
@@ -848,12 +1131,63 @@ void GlobalSettings::SetRuntimeSetting(const string& name, const string& value)
 #undef SETTING_GROUP
 #undef SETTING_GROUP_END
 
+    VerifyNameIsNotRetired(name);
+
     _customSettings[name] = any_t(value);
     _customSettingsGeneration++;
 }
 
+auto GlobalSettings::GetSettingWords(string_view name) noexcept -> const_span<string_view>
+{
+    auto it {std::ranges::find(CHOICE_SETTINGS, name, &SettingWords::Name)};
+    return it != CHOICE_SETTINGS.end() ? it->Words : const_span<string_view> {};
+}
+
+auto GlobalSettings::GetReadOnlySettingSource(string_view name) noexcept -> string_view
+{
+    auto it {std::ranges::find(READ_ONLY_SETTINGS, name, &ReadOnlySetting::Name)};
+    return it != READ_ONLY_SETTINGS.end() ? it->Source : string_view {};
+}
+
+auto GlobalSettings::GetRetiredSettingAdvice(string_view name) noexcept -> string_view
+{
+    auto retired {FindRetiredSetting(name)};
+    return retired ? retired->Advice : string_view {};
+}
+
+auto GlobalSettings::DescribeNameRefusal(string_view name) -> string
+{
+    if (string_view advice {GetRetiredSettingAdvice(name)}; !advice.empty()) {
+        return strex("{} is retired: {}", name, advice);
+    }
+    if (string_view source {GetReadOnlySettingSource(name)}; !source.empty()) {
+        return strex("{} {}, remove the line", name, source);
+    }
+
+    return {};
+}
+
+void GlobalSettings::VerifyNameIsNotRetired(string_view name)
+{
+    if (!GetRetiredSettingAdvice(name).empty()) {
+        throw SettingsException("Setting is refused", DescribeNameRefusal(name));
+    }
+}
+
+void GlobalSettings::SetWrittenValue(const string& setting_name, const string& setting_value, string_view config_dir)
+{
+    if (string refusal {DescribeNameRefusal(setting_name)}; !refusal.empty()) {
+        throw SettingsException("Setting is refused", refusal);
+    }
+
+    SetValue(setting_name, setting_value, config_dir);
+}
+
 void GlobalSettings::SetValue(const string& setting_name, const string& setting_value, string_view config_dir)
 {
+    // Goes first, because resolving the value of a refused name could read a secret file
+    VerifyNameIsNotRetired(setting_name);
+
     if (setting_name == SettingNames::Common_UserWritablePath) {
         if (!setting_value.empty()) {
             throw SettingsException("Writable root is resolved before settings", setting_name);
@@ -889,25 +1223,6 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
 
     switch (const_hash(setting_name.c_str())) {
 #include "Settings.inc"
-        FO_TEMPORARY_COMPAT(RetiredBakingDirectorySettings, "2026-12-31");
-    case const_hash("Baking.ResourcesDir"):
-    case const_hash("Baking.CacheResources"):
-    case const_hash("Baking.PlatformBinaries"):
-    case const_hash("Baking.ClientResources"):
-    case const_hash("Baking.ServerResources"):
-        if (setting_name == "Baking.ResourcesDir" || setting_name == "Baking.CacheResources" || setting_name == "Baking.PlatformBinaries" || setting_name == "Baking.ClientResources" || setting_name == "Baking.ServerResources") {
-            throw SettingsException("Directory settings belong to Common.ResourcesPath, Common.CachePath and Common.PlatformBinariesPath", setting_name);
-        }
-
-        [[fallthrough]];
-    case const_hash("Render.ModelDirectDraw"):
-        FO_TEMPORARY_COMPAT(RetiredModelDirectDraw, "2027-03-31");
-
-        if (setting_name == "Render.ModelDirectDraw") {
-            throw SettingsException("Map 3D models always render as cached atlas sprites, remove the setting", setting_name);
-        }
-
-        [[fallthrough]];
     default:
         _customSettings[setting_name] = any_t(string(value));
         _settingValues[setting_name] = string(value);
@@ -920,6 +1235,35 @@ void GlobalSettings::SetValue(const string& setting_name, const string& setting_
     if (_bakingMode) {
         _appliedSettings.emplace(setting_name);
     }
+}
+
+auto GlobalSettings::TrySetPlayerValue(string_view name, string_view value) -> bool
+{
+    if (name == SettingNames::ClientNetwork_ProxyType) {
+        FO_TEMPORARY_COMPAT(RetiredSettingNames, "2027-12-31");
+
+        // An older version wrote the number of the word
+        if (value.size() == 1 && value[0] >= '0' && value[0] <= '3') {
+            value = PROXY_TYPE_WORDS[numeric_cast<size_t>(value[0] - '0')];
+        }
+    }
+
+    const_span<string_view> words {name == SettingNames::Render_Backend ? const_span<string_view> {BUILT_RENDER_BACKEND_WORDS} : GetSettingWords(name)};
+
+    // An unknown proxy type stays, so that the connection refuses it instead of going past the proxy
+    if (name != SettingNames::ClientNetwork_ProxyType && !words.empty() && !value.empty() && !vec_exists(words, value)) {
+        return false;
+    }
+
+    // The exception quotes the value, which may be a secret, so it goes no further
+    try {
+        SetValue(string(name), string(value));
+    }
+    catch (const std::exception&) {
+        return false;
+    }
+
+    return true;
 }
 
 void GlobalSettings::AddResourcePacks(const vector<ptr<map<string_view, string_view>>>& res_packs, string_view config_dir)
@@ -1091,22 +1435,6 @@ auto GlobalSettings::CollectSettingTexts() const -> map<string, string>
     return result;
 }
 
-void GlobalSettings::Draw(bool editable)
-{
-    FO_TRACE_ZONE(Gui);
-
-#define SETTING(type, group, name, ...) \
-    if (editable) { \
-        DrawEditableEntry(SettingNames::group##_##name, *FixedSettingForEdit(group.name)); \
-    } \
-    else { \
-        DrawEntry(SettingNames::group##_##name, group.name); \
-    }
-#define SETTING_GROUP(group, ...)
-#define SETTING_GROUP_END(group)
-#include "Settings.inc"
-}
-
 auto BaseSettings::GetServerResourcePacks() const -> vector<string>
 {
     vector<string> packs {};
@@ -1179,7 +1507,7 @@ auto BaseSettings::GetResourcePacks() const -> const_span<ResourcePackInfo>
 
 auto GlobalSettings::IsSecretSettingName(string_view name) const -> bool
 {
-    if (name == SettingNames::Server_DbStorage || name == SettingNames::ServerNetwork_UpdateManifestSigningKey) {
+    if (strvex(name).compare_ignore_case(SettingNames::DataBase_Storage) || strvex(name).compare_ignore_case(SettingNames::ServerNetwork_UpdateManifestSigningKey)) {
         return true;
     }
 

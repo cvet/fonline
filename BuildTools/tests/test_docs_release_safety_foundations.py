@@ -78,10 +78,9 @@ class ReleaseSafetyFoundationsDocumentationTests(unittest.TestCase):
         self.assertIn('if (is_env || is_file || (!baking_mode && (is_target_env || is_target_file))) {', settings)
         self.assertIn('ResolveSettingValue(setting_name, string(value), config_dir, _bakingMode)', settings)
         self.assertIn('string_view value {append ? string_view(setting_value).substr(1) : setting_value};', settings)
-        self.assertIn('logging::write("Unknown setting {} = {}", key, value)', baker)
+        self.assertIn('logging::write("Unknown setting {}", key)', baker)
         self.assertIn("ANDROID_RELEASE_STORE_PASSWORD_ENV", packager)
         self.assertIn("ANDROID_RELEASE_KEY_PASSWORD_ENV", packager)
-        self.assertNotIn("resolve_build_host_config_value", packager)
 
         self.assertIn("target-time directives are the default for runtime secrets", guide)
         self.assertIn("Repository-secret masking is not a content scanner", guide)

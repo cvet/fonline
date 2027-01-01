@@ -76,7 +76,7 @@ does not fill missing values from defaults.
 
 **Both launch modes** then apply local preferences from the selected cache,
 ordinary command-line overrides and finally derived auto settings.
-Use qualified names such as `Server.DbStorage`. For a setting that changes
+Use qualified names such as `DataBase.Storage`. For a setting that changes
 after a resource update, see [Client Updater](../../explanation/runtime/client-updater.md)
 and [Configuration and Data Sources](../../reference/settings/configuration-and-data-sources.md).
 
@@ -89,30 +89,32 @@ and resource packs. Keep one deliberate value per line.
 ```ini
 Common.GameName = My Game
 Common.GameVersion = 0.1.0
-
-Network.ServerPort = 4000
-Network.WebSocketPort = 4001
-
-Server.DbStorage = Memory
-ServerNetwork.DisableNetworking = False
-
-Baking.BakeLanguages = engl russ
-Baking.BakeOutput = Baking
+Common.Languages = engl russ
 Common.ResourcesPath = Resources
-Common.PlatformBinariesPath = PlatformBinaries
 Common.CachePath = Cache
+Common.PlatformBinariesPath = PlatformBinaries
 
-ManagedScript.Assemblies = MyGame
 ManagedScript.ProjectName = MyGame
-ManagedScript.TargetFramework = net10.0
 ManagedScript.MsBuild = dotnet msbuild
 ManagedScript.Dirs = Engine/Source/Scripting/Managed/CoreScripts Scripts
 ManagedScript.Analyzers = Engine/Source/Scripting/Managed/Analyzers/FOnline.Analyzers.csproj
+
+Network.ServerPort = 4000
+Network.WebSocketPort = 4001
+ServerNetwork.DisableNetworking = False
+
+Baking.BakeOutput = Baking
+
+DataBase.Storage = Memory
 ```
 
-Unknown names become project custom settings, available through `GetCustomSetting` / `FindCustomSetting`; the config baker logs each as `Unknown setting <name> = <value>` without failing the bake and writes it only to the baked server profile. That is intentional for game-owned configuration, but a typo in a built-in setting can therefore look valid. Add a focused project test for every content ID, port/profile, prototype name, path, or custom setting that affects startup or gameplay.
+The group of a setting decides which profiles carry it. A client profile holds only what a client reads; see [Recipients of a group](../../reference/settings/configuration-and-data-sources.md#recipients-of-a-group).
 
-Values beginning with `+` accumulate instead of replacing. String values append with a space, vectors append elements, numeric values add, booleans use logical OR, and enums use bitwise OR; use this deliberately and test the resulting value rather than assuming list-only behavior. `$ENV{NAME}` and `$FILE{path}` resolve while the authored config is read, including during baking, so their concrete values can enter generated internal configs. `$TARGET_ENV{NAME}` and `$TARGET_FILE{path}` remain directives while baking and resolve only when a target application reads them; the current packager does not provide a general target-directive resolver. Keep credentials outside tracked config, use target forms for runtime secrets, and follow [Security and Secrets](../release/security-and-secrets.md) for command-line, logging, signing, CI, rotation, and artifact boundaries.
+Unknown names become project custom settings, available through `GetCustomSetting` / `FindCustomSetting`; the config baker logs each as `Unknown setting <name>` without failing the bake and writes it only to the full server profile. An unknown `Packaging.*` or `Android.*` name reaches no profile. That is intentional for game-owned configuration, but a typo in a built-in setting can therefore look valid. Add a focused project test for every content ID, port/profile, prototype name, path, or custom setting that affects startup or gameplay.
+
+A value of an Engine setting that begins with `+` accumulates instead of replacing. String values append with a space, vectors append elements, numeric values add, and booleans use logical OR; use this deliberately and test the resulting value rather than assuming list-only behavior. A project custom setting has no type: the `+` is dropped and the value replaces the earlier one. `Name += value` joins only with an earlier line of the same section, so a sub-config extends the value of the main section with `Name = +value`. The packager does not add: a setting that it reads must hold its whole value, and one that begins with `+` stops the package.
+
+`$ENV{NAME}` and `$FILE{path}` resolve while the authored config is read, including during baking, so their concrete values can enter generated internal configs. `$TARGET_ENV{NAME}` and `$TARGET_FILE{path}` remain directives while baking and resolve only when a target application reads them. For the settings of the packager that application is the packager itself: it resolves all four forms on the packaging host. Keep credentials outside tracked config, use target forms for runtime secrets, and follow [Security and Secrets](../release/security-and-secrets.md) for command-line, logging, signing, CI, rotation, and artifact boundaries.
 
 ## Define resource packs
 
@@ -146,7 +148,7 @@ IncludePatterns = *
 Bakers = Managed
 ```
 
-Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its assembly, analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract. A pack with the `NativeScript` baker builds the `.cppm` and `.ixx` modules of its input directories into one library per role; it needs `FO_NATIVE_SCRIPTING`, and [Native C++ Scripting](../scripting/native-cpp.md#enable-the-backend) shows its configuration. One build can enable several backends.
+Choose the backend deliberately. An AngelScript pack bakes `.fos` modules through `AngelScriptBaker`; a Managed pack compiles the configured top-level `.cs` sources and generated API into target-specific assemblies. The Managed pack must include the Engine CoreScripts and project sources selected by `ManagedScript.Dirs`; keep its analyzer, extra-source/reference, and generated-directory settings aligned with the same build. See [Managed C# Scripting](../scripting/managed-csharp.md) for the complete backend contract. A pack with the `NativeScript` baker builds the `.cppm` and `.ixx` modules of its input directories into one library per role; it needs `FO_NATIVE_SCRIPTING`, and [Native C++ Scripting](../scripting/native-cpp.md#enable-the-backend) shows its configuration. One build can enable several backends.
 
 The accepted fields are:
 
@@ -174,15 +176,15 @@ Sub-configs are reviewed overlays for a launch mode:
 ```ini
 [SubConfig]
 Name = LocalDev
-Server.DbStorage = Memory
+DataBase.Storage = Memory
 ServerNetwork.DisableNetworking = False
-Render.RenderDebug = True
+Render.BackendDebug = True
 
 [SubConfig]
 Name = TutorialSmoke
 Parent = LocalDev
 Tutorial.Automation = True
-Render.HeadlessWindow = True
+Window.Hidden = True
 Render.NullRenderer = True
 Audio.DisableAudio = True
 ```
@@ -228,10 +230,12 @@ own root after edits.
 | `Sub config not found` | Misspelled name or section not loaded | Check section order/name and the applied master config |
 | `Parent sub config not found` | Parent appears later or is absent | Move parent before child or correct the name |
 | `Resource pack name not specified` | Missing `Name` | Add a unique pack name |
+| `Setting is refused` | The name is [retired or read-only](../../reference/settings/configuration-and-data-sources.md#read-only-and-retired-names) | Do what the message says |
+| `Setting does not accept this word` | The value is not in the [list of the setting](../../reference/settings/configuration-and-data-sources.md#values-from-a-list) | Write one of the expected words |
 | Side receives an unexpected pack | Missing or incorrect side-only flag | Split packs and inspect generated resource entries |
 | Incremental bake keeps old output | Pack membership or baker changed | Run `ForceBakeResources` and remove only documented disposable outputs if needed |
 | Built-in setting appears ignored | Later sub-config/local config/CLI/auto layer wins | Inspect the complete precedence chain |
-| Typo silently becomes a custom setting | Unknown names are project-owned by design | Add a settings/content validation test |
+| Typo becomes a custom setting | Unknown names are project-owned by design; the bake only logs `Unknown setting` | Add a settings/content validation test |
 
 ## Update discipline
 
@@ -262,8 +266,6 @@ SetOptionValues(
 | `FO_AUDIO_ACM` | Baker; Interplay ACM decoder, built-in Ogg Vorbis encoder |
 
 Server requires Memory; Baker requires PNG/TGA/FOFRM and libpng, plus WAV/Ogg and Vorbis/Ogg for audio. Embedded/APK keep minizip with external ZIP OFF. Clients read baked sprites and Vorbis audio without source importers/database drivers.
-
-Retired `FO_DISABLE_MONGO`/`FO_DISABLE_SQLITE` inputs fail; clear their cache/environment and choose positive options.
 
 `SetOptionValues` and `SetOption` refuse an `FO_` name that is not a declared option, so a misspelled component stops configure in the Init stage instead of leaving the component OFF:
 

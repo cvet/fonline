@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shutil
 import subprocess
 
@@ -212,6 +213,16 @@ def run_probe(compiler_probe, kind):
     result = subprocess.run([dotnet, str(probe), kind, str(client)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout
+
+
+def test_script_projects_target_the_framework_of_the_pinned_runtime():
+    runtime_major = (ENGINE / "ThirdParty/dotnet-runtime").read_text(encoding="utf-8").strip().removeprefix("v").split(".")[0]
+    baker = (ENGINE / "Source/Tools/ManagedScriptBaker.cpp").read_text(encoding="utf-8")
+    framework = re.search(r'MANAGED_TARGET_FRAMEWORK \{"([^"]+)"\}', baker)
+
+    assert framework is not None
+    assert framework.group(1) == f"net{runtime_major}.0"
+    assert f"<TargetFramework>{framework.group(1)}</TargetFramework>" in COMPILER_PROJECT.read_text(encoding="utf-8")
 
 
 def test_fragments_answer_and_reach_private_members(compiler_probe):

@@ -508,7 +508,7 @@ projection of raw `.fotxt` syntax, ordered language normalization, prototype
 `$Text`, runtime lookup, renderer color tags, and validation.
 `BuildTools/TextFormatInterface.json` owns stable rule and method records;
 `BuildTools/docs_text_format.py` validates their live source anchors, derives
-the Engine defaults for `Baking.BakeLanguages`, `Baking.ProtoTextPacks` and
+the Engine defaults for `Common.Languages`, `Baking.ProtoTextPacks` and
 `Client.Language`, and emits
 [generated/text-format.json](../../../generated/text-format.json) plus six Markdown
 pages.
@@ -656,11 +656,11 @@ audible validation.
 
 [Video reference](../../reference/video/index.md) is the exact projection of the
 current Ogg/Theora primitive: raw-copy delivery, whole-resource buffering,
-packet/header/frame decoding, CPU YCbCr-to-RGBA conversion, fullscreen queues,
-input interruption, separate music pairing, embedded `VideoPlayback`, and
-visible validation boundaries. `BuildTools/VideoInterface.json` owns the stable
-records; `BuildTools/docs_video.py` validates their source anchors and emits
-[generated/video.json](../../../generated/video.json), seven canonical English pages,
+packet/header/frame decoding, CPU YCbCr-to-RGBA conversion, script-owned
+`VideoPlayback`, and visible validation boundaries.
+`BuildTools/VideoInterface.json` owns the stable records;
+`BuildTools/docs_video.py` validates their source anchors and emits
+[generated/video.json](../../../generated/video.json), six canonical English pages,
 and durable legacy routes.
 
 The model is `experimental` and revision-pinned. It is not a project cinematic
@@ -1013,7 +1013,7 @@ rejected with a rebake verdict before section decoding starts.
 
 Besides the sections of the codegen tags, `Target` names the target of the file, and `NativeScript` holds the role of that target when the bake built the role a native script library. `EngineMetadata::HasNativeScriptLibrary()` reports it to the loader; an engine built without the Native backend refuses such a pack.
 
-`MakeMetadataHeader()` and `ReadMetadataHeader()` own the format in `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` reads the header before any section and passes the value to `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` reads only the header for updater and server-startup checks; runtime code retrieves the registered value through `EngineMetadata::GetMetadataVersion()`. The value is computed, not configured. `Network.ForceMetadataVersion` exists only to simulate mismatches in tests.
+`MakeMetadataHeader()` and `ReadMetadataHeader()` own the format in `MetadataRegistration.cpp`. `RegisterDynamicMetadata()` reads the header before any section and passes the value to `EngineMetadata::RegisterMetadataVersion()`. `ReadMetadataVersion()` reads only the header for updater and server-startup checks; runtime code retrieves the registered value through `EngineMetadata::GetMetadataVersion()`. The value is computed, not configured. `ClientNetwork.ForceMetadataVersion` exists only to simulate mismatches in tests.
 
 Four layers enforce the invariant:
 

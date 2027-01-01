@@ -18,6 +18,8 @@ FO_BEGIN_NAMESPACE
 
 constexpr string_view CS_INDENT {"    "};
 constexpr string_view MANAGED_HOST_PROJECT_NAME {"FOnline.ManagedHost"};
+// The framework of the runtime pinned in ThirdParty/dotnet-runtime, which the managed projects of the engine name as well
+constexpr string_view MANAGED_TARGET_FRAMEWORK {"net10.0"};
 // Every generated project declares these as its configurations and the solution maps every project to them,
 // so a project declaring a different set is one the solution references with a configuration it does not have
 constexpr array<string_view, 3> MANAGED_TARGETS {"Server", "Client", "Mapper"};
@@ -54,8 +56,6 @@ static auto MakeUniqueCsIdentifier(string_view name, unordered_set<string>& used
 static auto EscapeXml(string_view value) -> string;
 static auto EscapeCsStringLiteral(string_view value) -> string;
 static auto TrimString(string value) -> string;
-static auto ScopeMatches(string_view scope, string_view value) -> bool;
-static auto CollectScopedValues(const vector<string>& entries, string_view assembly_name, string_view target_name) -> vector<string>;
 static auto MakeManagedMsBuildCommand(string_view msbuild_path) -> string;
 static auto IsGeneratedManagedApiFile(const std::filesystem::path& path) -> bool;
 static auto MakeGeneratedManagedApiFileName(string_view target_name, string_view suffix) -> string;
@@ -200,20 +200,12 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
     auto dir_source_files {CollectManagedDirSources(settings->ManagedScript.Dirs, managed_config_dir)};
     auto managed_host_source {FindManagedHostSource(settings->ManagedScript.Dirs, managed_config_dir)};
 
-    auto assemblies {settings->ManagedScript.Assemblies};
-
-    if (assemblies.empty()) {
-        throw ManagedScriptBakerException("ManagedScript.Assemblies setting is empty");
-    }
-
     string managed_pack_name {_context->GetPackName()};
     string project_name {settings->ManagedScript.ProjectName};
 
     if (project_name.empty()) {
         throw ManagedScriptBakerException("ManagedScript.ProjectName setting is empty");
     }
-
-    bool dry_run {settings->ManagedScript.BakerDryRun};
 
     struct TargetBakeTask
     {
@@ -248,40 +240,8 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
     ManagedProjectAnalysis analysis {MakeManagedProjectAnalysis(*settings, managed_config_dir)};
 
     for (string_view target : MANAGED_TARGETS) {
-        vector<std::filesystem::path> source_files {};
-        unordered_set<string> source_file_keys {};
-        vector<string> references {};
-        unordered_set<string> reference_keys {};
-
-        auto append_source_file {[&](const std::filesystem::path& source_file) {
-            std::error_code ec {};
-            auto canonical_path {std::filesystem::weakly_canonical(source_file, ec)};
-            auto normalized_path {ec ? source_file.lexically_normal() : canonical_path};
-            string source_key {strex("{}", normalized_path.string()).str()};
-
-            if (source_file_keys.emplace(source_key).second) {
-                source_files.emplace_back(normalized_path);
-            }
-        }};
-
-        auto append_reference {[&](const string& reference) {
-            if (reference_keys.emplace(reference).second) {
-                references.emplace_back(reference);
-            }
-        }};
-
-        for (const string& assembly : assemblies) {
-            for (const std::filesystem::path& source_file : CollectSourceFiles(files, dir_source_files, settings->ManagedScript.ExtraSources, assembly, target, managed_config_dir)) {
-                append_source_file(source_file);
-            }
-            for (const string& reference : CollectReferences(settings->ManagedScript.ExtraReferences, assembly, target, managed_config_dir)) {
-                append_reference(reference);
-            }
-        }
-
-        std::ranges::sort(source_files, {}, [](const std::filesystem::path& path) { return path.string(); });
-        std::ranges::sort(references);
-
+        vector<std::filesystem::path> source_files {CollectSourceFiles(files, dir_source_files, settings->ManagedScript.ExtraSources, target, managed_config_dir)};
+        vector<string> references {CollectReferences(settings->ManagedScript.ExtraReferences, target, managed_config_dir)};
         string assembly_res_path {MakeManagedEntryAssemblyResourcePath(managed_pack_name, target)};
 
         project_sources.emplace(string(target), source_files);
@@ -295,8 +255,8 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
         });
     }
 
-    GenerateManagedHostProjectFile(managed_generated_dir, settings->ManagedScript.TargetFramework, managed_host_source);
-    GenerateUnifiedProjectFile(managed_generated_dir, strex("{}/{}/Assemblies", settings->Baking.BakeOutput, managed_pack_name).str(), managed_pack_name, project_name, settings->ManagedScript.TargetFramework, project_sources, project_references, analysis);
+    GenerateManagedHostProjectFile(managed_generated_dir, managed_host_source);
+    GenerateUnifiedProjectFile(managed_generated_dir, strex("{}/{}/Assemblies", settings->Baking.BakeOutput, managed_pack_name).str(), managed_pack_name, project_name, project_sources, project_references, analysis);
     GenerateSolutionFile(managed_generated_dir, project_name, vector<string> {project_name, string(MANAGED_HOST_PROJECT_NAME)});
 
     for (string_view target : MANAGED_TARGETS) {
@@ -360,7 +320,7 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
 
         string assembly_file_name {MakeManagedAssemblyFileName(managed_pack_name, target)};
 
-        if (dry_run) {
+        if (_context->IsDryRun()) {
             string marker {strex("ManagedScriptBaker dry run {} {}", managed_pack_name, target).str()};
             _context->WriteData(task.ResourcePath, const_span<uint8_t> {reinterpret_cast<const uint8_t*>(marker.data()), marker.size()});
         }
@@ -426,7 +386,7 @@ void ManagedScriptBaker::BakeFiles(const FileCollection& files, string_view targ
         }
     }
 
-    if (!dry_run) {
+    if (!_context->IsDryRun()) {
         for (const TargetBakeTask& task : target_tasks) {
             if (task.ShouldBake) {
                 continue;
@@ -1201,13 +1161,9 @@ void ManagedScriptBaker::GenerateTargetApiFiles(const EngineMetadata& meta, cons
     }
 }
 
-void ManagedScriptBaker::GenerateManagedHostProjectFile(const std::filesystem::path& project_dir, string_view target_framework, const std::filesystem::path& source_file)
+void ManagedScriptBaker::GenerateManagedHostProjectFile(const std::filesystem::path& project_dir, const std::filesystem::path& source_file)
 {
     FO_TRACE_ZONE(Baking);
-
-    if (target_framework.empty()) {
-        throw ManagedScriptBakerException("ManagedScript.TargetFramework setting is empty");
-    }
 
     auto project_path {project_dir / fs::make_path(MakeGeneratedManagedUnifiedProjectFileName(MANAGED_HOST_PROJECT_NAME))};
     ostringstream file {};
@@ -1230,7 +1186,7 @@ void ManagedScriptBaker::GenerateManagedHostProjectFile(const std::filesystem::p
 
     file << "</Configurations>\n";
     file << "    <OutputType>Library</OutputType>\n";
-    file << "    <TargetFramework>" << EscapeXml(target_framework) << "</TargetFramework>\n";
+    file << "    <TargetFramework>" << MANAGED_TARGET_FRAMEWORK << "</TargetFramework>\n";
     file << "    <AssemblyName>" << MANAGED_HOST_PROJECT_NAME << "</AssemblyName>\n";
     file << "    <RootNamespace>" << MANAGED_HOST_PROJECT_NAME << "</RootNamespace>\n";
     file << "    <EnableDefaultItems>false</EnableDefaultItems>\n";
@@ -1254,16 +1210,12 @@ void ManagedScriptBaker::GenerateManagedHostProjectFile(const std::filesystem::p
     WriteTextFileIfChanged(project_path, file.str(), "Can't create generated Managed host project file");
 }
 
-void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path& project_dir, string_view assemblies_dir, string_view pack_name, string_view project_name, string_view target_framework, const map<string, vector<std::filesystem::path>>& source_files, const map<string, vector<string>>& references, const ManagedProjectAnalysis& analysis)
+void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path& project_dir, string_view assemblies_dir, string_view pack_name, string_view project_name, const map<string, vector<std::filesystem::path>>& source_files, const map<string, vector<string>>& references, const ManagedProjectAnalysis& analysis)
 {
     FO_TRACE_ZONE(Baking);
 
     string proj_name {MakeGeneratedManagedUnifiedProjectFileName(project_name)};
     auto proj_path {project_dir / fs::make_path(proj_name)};
-
-    if (target_framework.empty()) {
-        throw ManagedScriptBakerException("ManagedScript.TargetFramework setting is empty");
-    }
 
     ostringstream file {};
     array<string_view, 6> generated_files {"Enums", "Types", "Entities", "Events", "Settings", "Abi"};
@@ -1282,7 +1234,7 @@ void ManagedScriptBaker::GenerateUnifiedProjectFile(const std::filesystem::path&
     file << "</Configurations>\n";
     file << "    <RootNamespace>" << EscapeXml(project_name) << "</RootNamespace>\n";
     file << "    <OutputType>Library</OutputType>\n";
-    file << "    <TargetFramework>" << EscapeXml(target_framework) << "</TargetFramework>\n";
+    file << "    <TargetFramework>" << MANAGED_TARGET_FRAMEWORK << "</TargetFramework>\n";
     file << "    <EnableDefaultItems>false</EnableDefaultItems>\n";
     file << "    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n";
     file << "    <ImplicitUsings>false</ImplicitUsings>\n";
@@ -1539,7 +1491,7 @@ void ManagedScriptBaker::GenerateSolutionFile(const std::filesystem::path& proje
     std::filesystem::remove(project_dir / fs::make_path(strex("{}.sln", solution_name)), ec);
 }
 
-auto ManagedScriptBaker::CollectSourceFiles(const FileCollection& files, const vector<std::filesystem::path>& dir_source_files, const vector<string>& extra_sources, string_view assembly_name, string_view target_name, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>
+auto ManagedScriptBaker::CollectSourceFiles(const FileCollection& files, const vector<std::filesystem::path>& dir_source_files, const vector<string>& extra_sources, string_view target_name, const std::filesystem::path& config_dir) -> vector<std::filesystem::path>
 {
     FO_TRACE_ZONE(Baking);
 
@@ -1580,7 +1532,7 @@ auto ManagedScriptBaker::CollectSourceFiles(const FileCollection& files, const v
         add_source(disk_path);
     }
 
-    for (const string& source_path : CollectScopedValues(extra_sources, assembly_name, target_name)) {
+    for (const string& source_path : CollectTargetValues(extra_sources, target_name, "ManagedScript.ExtraSources entry must be 'target,path' with the target Server, Client, Mapper or *")) {
         std::filesystem::path source_file_path {ResolveManagedPath(config_dir, source_path)};
 
         if (IsGeneratedManagedArtifactFileName(strex("{}", source_file_path.filename().string()).str())) {
@@ -1597,12 +1549,12 @@ auto ManagedScriptBaker::CollectSourceFiles(const FileCollection& files, const v
     return result;
 }
 
-auto ManagedScriptBaker::CollectReferences(const vector<string>& extra_references, string_view assembly_name, string_view target_name, const std::filesystem::path& config_dir) -> vector<string>
+auto ManagedScriptBaker::CollectReferences(const vector<string>& extra_references, string_view target_name, const std::filesystem::path& config_dir) -> vector<string>
 {
     vector<string> result {};
-    unordered_set<string> unique_refs {result.begin(), result.end()};
+    unordered_set<string> unique_refs {};
 
-    for (const string& reference_value : CollectScopedValues(extra_references, assembly_name, target_name)) {
+    for (const string& reference_value : CollectTargetValues(extra_references, target_name, "ManagedScript.ExtraReferences entry must be 'target,reference' with the target Server, Client, Mapper or *")) {
         bool is_path_reference {IsManagedProjectReference(reference_value) || reference_value.find('\\') != string::npos || reference_value.find('/') != string::npos || std::filesystem::path(fs::make_path(reference_value)).extension() == ".dll"};
         string reference {reference_value};
 
@@ -1616,6 +1568,35 @@ auto ManagedScriptBaker::CollectReferences(const vector<string>& extra_reference
     }
 
     std::ranges::sort(result);
+    return result;
+}
+
+// A malformed entry stops the bake: skipping it would build an assembly without its input and without a message
+auto ManagedScriptBaker::CollectTargetValues(const vector<string>& entries, string_view target_name, string_view form_error) -> vector<string>
+{
+    vector<string> result {};
+
+    for (const string& raw_entry : entries) {
+        string entry {TrimString(raw_entry)};
+
+        if (entry.empty()) {
+            continue;
+        }
+
+        size_t separator {entry.find(',')};
+        string entry_target {TrimString(entry.substr(0, separator))};
+        string entry_value {separator != string::npos ? TrimString(entry.substr(separator + 1)) : string {}};
+        bool every_target {entry_target == "*"};
+
+        if (entry_value.empty() || entry_value.find(',') != string::npos || (!every_target && std::ranges::find(MANAGED_TARGETS, entry_target) == MANAGED_TARGETS.end())) {
+            throw ManagedScriptBakerException(form_error, entry);
+        }
+
+        if (every_target || entry_target == target_name) {
+            result.emplace_back(std::move(entry_value));
+        }
+    }
+
     return result;
 }
 
@@ -1952,43 +1933,6 @@ static auto TrimString(string value) -> string
     value.erase(value.begin(), std::find_if_not(value.begin(), value.end(), is_space));
     value.erase(std::find_if_not(value.rbegin(), value.rend(), is_space).base(), value.end());
     return value;
-}
-
-static auto ScopeMatches(string_view scope, string_view value) -> bool
-{
-    string lower_scope {strex(scope).lower().str()};
-    return scope.empty() || scope == "*" || lower_scope == "all" || scope == value;
-}
-
-static auto CollectScopedValues(const vector<string>& entries, string_view assembly_name, string_view target_name) -> vector<string>
-{
-    vector<string> result {};
-
-    for (const string& raw_entry : entries) {
-        string entry {TrimString(raw_entry)};
-
-        if (entry.empty()) {
-            continue;
-        }
-
-        size_t assembly_sep {entry.find(',')};
-        size_t target_sep {assembly_sep != string::npos ? entry.find(',', assembly_sep + 1) : string::npos};
-
-        if (assembly_sep == string::npos || target_sep == string::npos) {
-            result.emplace_back(std::move(entry));
-            continue;
-        }
-
-        string entry_assembly {TrimString(entry.substr(0, assembly_sep))};
-        string entry_target {TrimString(entry.substr(assembly_sep + 1, target_sep - assembly_sep - 1))};
-        string entry_value {TrimString(entry.substr(target_sep + 1))};
-
-        if (!entry_value.empty() && ScopeMatches(entry_assembly, assembly_name) && ScopeMatches(entry_target, target_name)) {
-            result.emplace_back(std::move(entry_value));
-        }
-    }
-
-    return result;
 }
 
 static auto MakeManagedMsBuildCommand(string_view msbuild_path) -> string

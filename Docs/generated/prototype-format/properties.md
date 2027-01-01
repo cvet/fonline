@@ -89,9 +89,6 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-critter-lightsource-6951bc8699"></a>
 - [`entry-prototype-format-property-critter-lightsource-6951bc8699`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-lightsource-6951bc8699)
 
-<a id="entry-prototype-format-property-critter-lookdistance-e0651c7907"></a>
-- [`entry-prototype-format-property-critter-lookdistance-e0651c7907`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-lookdistance-e0651c7907)
-
 <a id="entry-prototype-format-property-critter-mapid-d94485d4d9"></a>
 - [`entry-prototype-format-property-critter-mapid-d94485d4d9`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-mapid-d94485d4d9)
 
@@ -106,9 +103,6 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 
 <a id="entry-prototype-format-property-critter-multihex-aa01190876"></a>
 - [`entry-prototype-format-property-critter-multihex-aa01190876`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-multihex-aa01190876)
-
-<a id="entry-prototype-format-property-critter-nameoffset-8dede7778e"></a>
-- [`entry-prototype-format-property-critter-nameoffset-8dede7778e`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-nameoffset-8dede7778e)
 
 <a id="entry-prototype-format-property-critter-pathfindingobstacle-f11e82536a"></a>
 - [`entry-prototype-format-property-critter-pathfindingobstacle-f11e82536a`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-critter-pathfindingobstacle-f11e82536a)
@@ -261,17 +255,11 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 <a id="entry-prototype-format-property-item-static-facb8f116d"></a>
 - [`entry-prototype-format-property-item-static-facb8f116d`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-static-facb8f116d)
 
-<a id="entry-prototype-format-property-item-staticscript-39d7c84ac8"></a>
-- [`entry-prototype-format-property-item-staticscript-39d7c84ac8`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-staticscript-39d7c84ac8)
-
 <a id="entry-prototype-format-property-item-tilelayer-b2f79c3759"></a>
 - [`entry-prototype-format-property-item-tilelayer-b2f79c3759`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-tilelayer-b2f79c3759)
 
 <a id="entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e"></a>
 - [`entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-triggerpolicy-0bdfc71f6e)
-
-<a id="entry-prototype-format-property-item-triggerscript-84ffc5e053"></a>
-- [`entry-prototype-format-property-item-triggerscript-84ffc5e053`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-item-triggerscript-84ffc5e053)
 
 ## `Location` properties
 
@@ -307,9 +295,6 @@ Continue with the [canonical reference](../../en/reference/prototype-format/prop
 
 <a id="entry-prototype-format-property-map-explicitlypersistent-9ef9567adf"></a>
 - [`entry-prototype-format-property-map-explicitlypersistent-9ef9567adf`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-explicitlypersistent-9ef9567adf)
-
-<a id="entry-prototype-format-property-map-globaldaycolor-0075dc55e2"></a>
-- [`entry-prototype-format-property-map-globaldaycolor-0075dc55e2`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-globaldaycolor-0075dc55e2)
 
 <a id="entry-prototype-format-property-map-globaldaylightcapacity-f76deb0269"></a>
 - [`entry-prototype-format-property-map-globaldaylightcapacity-f76deb0269`](../../en/reference/prototype-format/properties.md#entry-prototype-format-property-map-globaldaylightcapacity-f76deb0269)

@@ -5,13 +5,13 @@ locale: ru
 generated: true
 ---
 
-<!-- docs-translation: {"document_id":"generated-video-index","locale":"ru","source_path":"Docs/en/reference/video/index.md","source_sha256":"d1f6e5a93aeb3dcbf879024bfaab57c1ffb3aeb594e2ce163104d2321076e859"} -->
+<!-- docs-translation: {"document_id":"generated-video-index","locale":"ru","source_path":"Docs/en/reference/video/index.md","source_sha256":"728331bb9cc5f4d36e2e42f443df9950aeb27fdcb18ed2b0bb5f90f00efd0e3f"} -->
 
 # Сгенерированный справочник video
 
 > Сгенерированный справочник. Не редактируйте его источник напрямую. Обновите `BuildTools/VideoInterface.json`, затем выполните `python BuildTools/docs_video.py --write`.
 
-[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Полный экран](fullscreen.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
+[Индекс](index.md) | [Форматы](formats.md) | [Доставка](delivery.md) | [Декодирование](decoding.md) | [Встроенное](embedded.md) | [Проверка](validation.md) | [Канонический JSON](../../../generated/video.json) | [Руководство](../../how-to/content/video.md)
 
 Этот справочник описывает привязанный к ревизии видеопримитив Engine. Он имеет статус experimental: игровая система роликов, субтитры, политика, владение ресурсами и приёмочные доказательства остаются задачами проекта.
 
@@ -22,7 +22,7 @@ generated: true
 | Стабильность | <code>experimental</code> |
 | Политика поддержки | Текущий CPU-декодируемый тракт Ogg/Theora привязан к ревизии, пока отсутствуют сфокусированные нативные fixture, production-доказательства роликов и версионированная политика совместимости. |
 | Исходный манифест | [BuildTools/VideoInterface.json](https://github.com/cvet/fonline/blob/master/BuildTools/VideoInterface.json) |
-| Digest контракта | <code>0bc2b3e55df0ad3eb2456847763aeb955d66be04ace74af74f103c855e59a488</code> |
+| Digest контракта | <code>6dc6c3fcfa9066c94006f7f9a9ab34a1a8f16f4e90a5502fba04f8f68e2b8544</code> |
 | Ресурс | <code>.ogv / Ogg / Theora</code> |
 | Весь ресурс буферизуется | <code>True</code> |
 | Аудио контейнера декодируется | <code>False</code> |
@@ -34,7 +34,6 @@ generated: true
 | [Форматы](formats.md) | 2 | Требования к контейнеру, кодеку и пиксельным форматам. |
 | [Доставка](delivery.md) | 4 | Raw copy, точные пути, владение среды выполнения и память. |
 | [Декодирование](decoding.md) | 7 | Декодирование Ogg/Theora, часы кадров, цвет и правила ошибок. |
-| [Полный экран](fullscreen.md) | 9 | Замена, очередь, ввод, музыка, рисование и состояние. |
 | [Встроенное](embedded.md) | 7 | Управляемое скриптом воспроизведение и рисование RenderIface. |
 | [Проверка](validation.md) | 5 | Гейты визуальной приёмки и известные пробелы покрытия. |
 
@@ -45,13 +44,12 @@ generated: true
 - доставка OGV через raw copy и загрузка ресурса по точному пути;
 - пакетизация Ogg и декодирование заголовков/кадров Theora;
 - CPU-преобразование YCbCr в RGBA и загрузка текстуры;
-- полноэкранное воспроизведение, очереди, прерывание вводом и отдельная музыка;
 - созданные скриптом прямоугольные экземпляры VideoPlayback;
 - текущая диагностика, ограничения и проверка встраиваемого проекта.
 
 Исключено:
 
-- проектные каталоги роликов, сюжетные триггеры, системы субтитров, локализация, политика пропуска и последствия для сохранения;
+- проектные каталоги роликов, сюжетные триггеры, системы субтитров, локализация, очереди, политика пропуска и последствия для сохранения;
 - декодирование аудио контейнера, голосовые дорожки, микширование и синхронизация сверх отдельно запускаемого музыкального ресурса;
 - аппаратные/платформенные медиадекодеры, streaming с диска или из сети, adaptive bitrate и DRM;
 - MP4, WebM, AVI, MPEG, анимированные изображения и видео Ogg не в Theora;

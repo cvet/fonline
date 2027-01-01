@@ -22,7 +22,7 @@
 #if FO_OPENGL_ES
 
 #if FO_IOS
-// ForceOpenGL and the automatic fallback retain Apple's OpenGLES declarations
+// Apple's deprecated OpenGLES stays in use for Render.Backend = OpenGL and for a build without Vulkan
 #define GLES_SILENCE_DEPRECATION
 #include <OpenGLES/ES3/gl.h>
 #include <OpenGLES/ES3/glext.h>
@@ -208,7 +208,6 @@ struct OpenGL_Renderer::Context
     nptr<GlobalSettings> Settings {};
     nptr<const AppScreenState> Screen {};
     bool RenderDebug {};
-    bool ForceGlslEsProfile {};
     nptr<SDL_Window> SdlWindow {};
     SDL_GLContext GlContext {};
     GLint BaseFrameBufObj {};
@@ -378,8 +377,7 @@ void OpenGL_Renderer::Init(GlobalSettings& settings, ptr<const AppScreenState> s
 
     _ctx->Settings = &settings;
     _ctx->Screen = screen;
-    _ctx->RenderDebug = settings.Render.RenderDebug;
-    _ctx->ForceGlslEsProfile = settings.Render.ForceGlslEsProfile;
+    _ctx->RenderDebug = settings.Render.BackendDebug;
     _ctx->SdlWindow = window.reinterpret_as<SDL_Window>();
 
     // Create context
@@ -794,15 +792,7 @@ auto OpenGL_Renderer::CreateEffect(EffectUsage usage, string_view name, const Re
     auto opengl_effect {safe_alloc::make_unique<OpenGL_Effect>(usage, name, loader, _ctx)};
 
     for (size_t pass {0}; pass < opengl_effect->_passCount; pass++) {
-        string ext {"glsl"};
-
-        if constexpr (FO_OPENGL_ES) {
-            ext = "glsl_es";
-        }
-        if (_ctx->ForceGlslEsProfile) {
-            ext = "glsl_es";
-        }
-
+        string_view ext {FO_OPENGL_ES ? "glsl_es" : "glsl"};
         string vert_fname {static_cast<string&&>(strex("{}.fofx-{}-vert-{}", strex(name).erase_file_extension(), pass + 1, ext))};
         string vert_content {loader(vert_fname)};
         FO_VERIFY_AND_THROW(!vert_content.empty(), "OpenGL effect vertex shader content is empty after loading", name, pass + 1, vert_fname);

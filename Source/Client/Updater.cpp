@@ -70,7 +70,7 @@ extern void SetupContentUpdateTransportsHook(ContentUpdateTransportRegistry& reg
 
 auto ParseUpdaterSplashLayout(string_view value) -> optional<UpdaterSplashLayout>
 {
-    if (value == "Fit") {
+    if (value.empty() || value == "Fit") {
         return UpdaterSplashLayout::Fit;
     }
     if (value == "Stretch") {
@@ -115,6 +115,31 @@ auto GetUpdaterSplashRect(isize32 source, isize32 viewport, UpdaterSplashLayout 
     return {numeric_cast<float32_t>(x), numeric_cast<float32_t>(y), numeric_cast<float32_t>(width), numeric_cast<float32_t>(height)};
 }
 
+auto ParseUpdaterInfoPosition(string_view value) -> optional<UpdaterInfoPosition>
+{
+    if (value.empty() || value == "Center") {
+        return UpdaterInfoPosition::Center;
+    }
+    if (value == "Top") {
+        return UpdaterInfoPosition::Top;
+    }
+    if (value == "Bottom") {
+        return UpdaterInfoPosition::Bottom;
+    }
+
+    return std::nullopt;
+}
+
+auto GetUpdaterInfoRect(isize32 viewport, UpdaterInfoPosition position) -> irect32
+{
+    if (position == UpdaterInfoPosition::Center) {
+        return {0, 0, viewport.width, viewport.height};
+    }
+
+    int32_t half_height {viewport.height / 2};
+    return {0, position == UpdaterInfoPosition::Bottom ? half_height : 0, viewport.width, half_height};
+}
+
 Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
     _settings {settings},
     _conn(settings, ClientConnection::ResourceMode::Platform),
@@ -153,21 +178,29 @@ Updater::Updater(ptr<GlobalSettings> settings, ptr<IAppWindow> window) :
 
     _resMngr.RegisterSpriteFactory(safe_alloc::make_unique<DefaultSpriteFactory>(&_sprMngr, &_resMngr));
 
-    if (auto splash_layout {ParseUpdaterSplashLayout(settings->Client.UpdaterSplashLayout)}) {
+    // A wrong word costs its default and not the run, which may be the one that brings the corrected config
+    if (auto splash_layout {ParseUpdaterSplashLayout(settings->Updater.SplashLayout)}) {
         _splashLayout = *splash_layout;
     }
     else {
-        logging::write(logging::type::warning, "Client updater: unknown splash layout '{}', using Fit", settings->Client.UpdaterSplashLayout);
+        logging::write(logging::type::warning, "Client updater: unknown splash layout '{}', using Fit", settings->Updater.SplashLayout);
+    }
+
+    if (auto info_position {ParseUpdaterInfoPosition(settings->Updater.InfoPosition)}) {
+        _infoPosition = *info_position;
+    }
+    else {
+        logging::write(logging::type::warning, "Client updater: unknown info position '{}', using Center", settings->Updater.InfoPosition);
     }
 
     // Wait screen. The splash pack is one of the packs this run repairs, so a damaged copy costs the picture, never the run
     try {
-        if (!_settings->Client.DefaultSplashPack.empty()) {
-            AddClientPackSource(_resources, *_settings, _settings->Client.DefaultSplashPack, true);
+        if (!_settings->Updater.SplashPack.empty()) {
+            AddClientPackSource(_resources, *_settings, _settings->Updater.SplashPack, true);
         }
 
-        if (!_settings->Client.DefaultSplash.empty()) {
-            _splashPic = _resMngr.LoadSprite(_settings->Client.DefaultSplash, AtlasType::OneImage);
+        if (!_settings->Updater.Splash.empty()) {
+            _splashPic = _resMngr.LoadSprite(_settings->Updater.Splash, AtlasType::OneImage);
         }
     }
     catch (const std::exception& ex) {
@@ -317,18 +350,9 @@ auto Updater::Process() -> bool
 
         DrawSplash();
 
-        if (elapsed_time >= _settings->Client.UpdaterInfoDelay) {
+        if (elapsed_time >= _settings->Updater.InfoDelayMs) {
             auto text_format {TextFormat {.Font = FontType::Default, .Flags = combine_enum(FontFlag::CenterX, FontFlag::CenterY, FontFlag::Bordered)}};
-
-            if (_settings->Client.UpdaterInfoPos < 0) {
-                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
-            }
-            else if (_settings->Client.UpdaterInfoPos == 0) {
-                _fontMngr.DrawText(irect32 {0, 0, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height}, update_text, Color::TextWhite, text_format);
-            }
-            else {
-                _fontMngr.DrawText(irect32 {0, _sprMngr.GetScreenSize().height / 2, _sprMngr.GetScreenSize().width, _sprMngr.GetScreenSize().height / 2}, update_text, Color::TextWhite, text_format);
-            }
+            _fontMngr.DrawText(GetUpdaterInfoRect(_sprMngr.GetScreenSize(), _infoPosition), update_text, Color::TextWhite, text_format);
         }
 
         _sprMngr.EndScene();
@@ -1058,7 +1082,7 @@ void Updater::FinishResourcesUpdate()
             auto checked {GlobalSettings(false)};
             checked.SetupResourceConfig(*content);
             checked.ApplyWritableRoot(_settings->Common.UserWritablePath);
-            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs(), _settings);
+            ApplyAppSettingsOverrides(checked, _settings->GetCommandLineArgs(), _settings, true);
             checked.ApplyStartupOverrides(*_settings);
             PreserveLocalConfig(*_settings, checked);
 
@@ -1131,8 +1155,8 @@ auto Updater::ReadLocalMetadataVersion() const -> string
 
     // The override stands in for a client baked apart from the server, so it has to reach the updater too -
     // otherwise the updater would keep declaring resources ready while the client keeps being rejected
-    if (!_settings->Network.ForceMetadataVersion.empty()) {
-        return string(_settings->Network.ForceMetadataVersion);
+    if (!_settings->ClientNetwork.ForceMetadataVersion.empty()) {
+        return string(_settings->ClientNetwork.ForceMetadataVersion);
     }
 
     // Mounted separately from the updater resources, which carry directories rather than the game packs.

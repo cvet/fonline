@@ -332,22 +332,23 @@ TEST_CASE("ModelSpriteLightingLayoutRejectsACentimetreScaleEnvelopeWhileAPoseFit
     CHECK_FALSE(lighting_layout.has_value());
 }
 
-TEST_CASE("ModelSpriteMaxLogicalFrameFollowsTextureSettingsAndTheDeviceAtlas", "[model]")
+TEST_CASE("ModelSpriteMaxLogicalFrameFollowsTheTextureSettingAndTheDeviceAtlas", "[model]")
 {
-    isize32 default_cap {ResolveModelSpriteMaxLogicalFrame(4096, 4096, 8192, 8192)};
+    isize32 setting_limited {ResolveModelSpriteMaxLogicalFrame(4096, 8192, 8192)};
 
-    CHECK(default_cap.width == 4096 / MODEL_SPRITE_FRAME_SCALE);
-    CHECK(default_cap.height == 4096 / MODEL_SPRITE_FRAME_SCALE);
+    CHECK(setting_limited.width == 4096 / MODEL_SPRITE_FRAME_SCALE);
+    CHECK(setting_limited.height == 4096 / MODEL_SPRITE_FRAME_SCALE);
 
-    isize32 device_limited {ResolveModelSpriteMaxLogicalFrame(4096, 4096, 2048, 2048)};
+    isize32 device_limited {ResolveModelSpriteMaxLogicalFrame(4096, 2048, 2048)};
 
     CHECK(device_limited.width == 2048 / MODEL_SPRITE_FRAME_SCALE);
     CHECK(device_limited.height == 2048 / MODEL_SPRITE_FRAME_SCALE);
 
-    isize32 independent {ResolveModelSpriteMaxLogicalFrame(256, 4096, 8192, 8192)};
+    // The setting is one size for both axes, while the device atlas still limits each axis on its own
+    isize32 narrow_device {ResolveModelSpriteMaxLogicalFrame(4096, 256, 8192)};
 
-    CHECK(independent.width == 256 / MODEL_SPRITE_FRAME_SCALE);
-    CHECK(independent.height == 4096 / MODEL_SPRITE_FRAME_SCALE);
+    CHECK(narrow_device.width == 256 / MODEL_SPRITE_FRAME_SCALE);
+    CHECK(narrow_device.height == 4096 / MODEL_SPRITE_FRAME_SCALE);
 }
 
 TEST_CASE("ModelSpriteLayoutClampsAPreviewScaledEnvelopeToTheTextureCap", "[model]")
@@ -359,7 +360,7 @@ TEST_CASE("ModelSpriteLayoutClampsAPreviewScaledEnvelopeToTheTextureCap", "[mode
     mat44 post_direction {glm::rotate(mat44 {1.0f}, 25.6589f * DEG_TO_RAD_FLOAT, vec3 {1.0f, 0.0f, 0.0f})};
     mat44 pre_direction {glm::scale(mat44 {1.0f}, vec3 {3.6f * 24.0f})};
     constexpr float32_t projection_factor {32.0f};
-    isize32 max_logical {ResolveModelSpriteMaxLogicalFrame(4096, 4096, 4096, 4096)};
+    isize32 max_logical {ResolveModelSpriteMaxLogicalFrame(4096, 4096, 4096)};
 
     optional<ModelSpriteLayout> lighting {CalculateModelSpriteLayout(model_envelope, post_direction, pre_direction, projection_factor, false, false, max_logical)};
 

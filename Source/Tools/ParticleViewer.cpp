@@ -422,7 +422,7 @@ void ParticleViewer::PanBy(fpos32 screen_delta)
     // Pass the inverse of the camera move to the effect as emitter motion, so world-space particles trail as if the
     // emitter (a moving critter) had travelled through them instead of the whole view sliding rigidly
     if (auto particle_sprite {_previewSprite.dyn_cast<ParticleSprite>()}) {
-        float32_t px_per_world_unit {_engine->Settings->Render.ModelProjFactor * _zoom};
+        float32_t px_per_world_unit {_engine->Settings->Geometry.WorldUnitPixels * _zoom};
 
         if (px_per_world_unit > 0.0f) {
             vec3 world_move {-screen_delta.x / px_per_world_unit, screen_delta.y / px_per_world_unit, 0.0f};

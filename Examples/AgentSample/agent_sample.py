@@ -306,11 +306,12 @@ class SampleHost:
         audit_every_call: bool = False,
         max_connections: int = 4,
         max_queued_operations: int = 64,
-        max_events: int = 512,
+        max_running_operations: int = 32,
+        max_events: int = 2048,
     ) -> None:
         if not is_loopback_host(host) and not tokens:
             raise ValueError("Agent host on a non-loopback address requires tokens")
-        if min(max_connections, max_queued_operations, max_events) <= 0:
+        if min(max_connections, max_queued_operations, max_running_operations, max_events) <= 0:
             raise ValueError("Agent host limits must be positive")
         if "observe" not in scope_cap:
             raise ValueError("Agent runtime scope cap must include observe")
@@ -328,6 +329,7 @@ class SampleHost:
         self.audit_every_call = audit_every_call
         self.max_connections = max_connections
         self.max_queued_operations = max_queued_operations
+        self.max_running_operations = max_running_operations
         self.max_events = max_events
         self.endpoint_file: Path | None = None
 
@@ -436,8 +438,9 @@ class SampleHost:
                 "maxConnections": self.max_connections,
                 "queuedMainLoop": len(self._main_queue),
                 "queuedWorker": len(self._worker_queue),
-                "runningOperations": sum(1 for operation in self._operations.values() if operation.status == "running"),
+                "runningOperations": self._running_operations(),
                 "maxQueuedOperations": self.max_queued_operations,
+                "maxRunningOperations": self.max_running_operations,
                 "tools": len(self._tools),
                 "resources": len(self._resources),
                 "latestEventSeq": self._next_event_seq,
@@ -445,6 +448,9 @@ class SampleHost:
                 "maxEvents": self.max_events,
                 "lastError": self._last_error,
             }
+
+    def _running_operations(self) -> int:
+        return sum(1 for operation in self._operations.values() if operation.status == "running")
 
     def identity(self) -> dict[str, Any]:
         return {
@@ -683,13 +689,16 @@ class SampleHost:
             if not self._write_audit(record):
                 raise RpcError(ERROR_CODES["audit_failed"], "Audit record could not be written; call cancelled")
 
+        queue_error = ""
+
         with self._lock:
             queue = self._main_queue if tool.execution == "mainLoop" else self._worker_queue
 
             if tool.execution != "immediate" and len(queue) >= self.max_queued_operations:
-                queue_full = True
+                queue_error = "Operation queue full"
+            elif tool.execution != "immediate" and self._running_operations() >= self.max_running_operations:
+                queue_error = "Too many running operations"
             else:
-                queue_full = False
                 status = "running" if tool.execution == "immediate" else "queued"
                 self._operations[operation_id] = Operation(operation_id, call, tool, status, audited, time.monotonic())
 
@@ -698,7 +707,7 @@ class SampleHost:
 
                 self._lock.notify_all()
 
-        if queue_full:
+        if queue_error:
             if audited:
                 self._write_audit(
                     {
@@ -709,11 +718,11 @@ class SampleHost:
                         "operationId": operation_id,
                         "tool": name,
                         "status": "rejected",
-                        "error": "Operation queue full",
+                        "error": queue_error,
                     }
                 )
 
-            raise RpcError(ERROR_CODES["queue_full"], "Operation queue full")
+            raise RpcError(ERROR_CODES["queue_full"], queue_error)
 
         if tool.execution == "immediate":
             self._run_operation(operation_id)
@@ -1249,7 +1258,8 @@ def create_parser() -> argparse.ArgumentParser:
     parser.add_argument("--audit-every-call", action="store_true", help="Audit observe and control calls too.")
     parser.add_argument("--max-connections", type=int, default=4, help="Simultaneous connection limit.")
     parser.add_argument("--max-queued-operations", type=int, default=64, help="Per-queue operation limit.")
-    parser.add_argument("--max-events", type=int, default=512, help="Retained event history.")
+    parser.add_argument("--max-running-operations", type=int, default=32, help="Started and unfinished operation limit.")
+    parser.add_argument("--max-events", type=int, default=2048, help="Retained event history.")
     parser.add_argument("--ready-delay-ms", type=int, default=0, help="Report readiness only after this delay.")
     return parser
 
@@ -1288,6 +1298,7 @@ def main(argv: list[str] | None = None) -> int:
             audit_every_call=args.audit_every_call,
             max_connections=args.max_connections,
             max_queued_operations=args.max_queued_operations,
+            max_running_operations=args.max_running_operations,
             max_events=args.max_events,
         )
         install_sample_tools(host)

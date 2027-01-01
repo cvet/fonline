@@ -191,6 +191,8 @@ Project remote calls remain project-authored script metadata and use the baked c
 
 Native entity-event subscriptions are a separate extension surface from the closed `///@ EngineHook` entry-point catalog. In particular, server extensions may subscribe to `ServerEngine::OnPlayerPreLogin` and `OnPlayerPreProcess` without a generated hook declaration. These native-only events add no script event or codegen fallback; their ordering, refusal and lifecycle contract is owned by [Server runtime](../explanation/runtime/server.md#native-admission-hooks).
 
+A client extension draws its own map layers, such as fog of war, from the `ClientEngine::OnRenderMap_*` events. [Map drawing order and project layers](../explanation/rendering/index.md#map-drawing-order-and-project-layers) lists these events in drawing order and names the render-target and effect calls that such a layer uses.
+
 Hooks are optional named C++ entry points. Declare a hook with `///@ EngineHook` and the exact signature from the generated [hook reference](../reference/native-extension/hooks.md), in a file registered under its owning role. Codegen sees the declaration and omits that hook's fallback from `GenericCode-Common.gen.cpp`.
 
 If a project does not declare a hook, codegen emits its documented fallback. Most hook presence participates in generated compatibility state; `ApplicationShutdownHook` is the current exception. Hook names are closed: an unknown name is a codegen error.
@@ -204,6 +206,8 @@ Hook bodies run at lifecycle or policy boundaries. They must preserve engine inv
 - baker setup should append only requested project bakers and retain shared baking context ownership correctly.
 
 Visibility rules are not `///@ EngineHook` entry points. They live in the gameplay hook table `ServerEngine::Hooks`. A server extension claims a rule from `ServerInitHook`, for example with `server->Hooks.SetCritterVisibility(owner, fn)`. Each hook has at most one owner, which may also be a native script library; a second claim stops the server start, and no hook can change after initialization. The callbacks run on any server thread, so they must not introduce unsynchronized mutable global state.
+
+The project's unit test program also runs the Engine suite, whose servers choose their own rules. Return from `ServerInitHook` before the first claim when `IsTestingInProgress` is true, as `Examples/MinimalProject/StarterServerExtension.cpp` does.
 
 To show inventory items to observers, call `server->Hooks.SetInventoryItemVisibility(owner, fn)` in `ServerInitHook`. The callback has signature `bool(ptr<const Item> item)` and makes one visibility decision for all observers. With no callback the inventory is private. Hidden items stay hidden even when the callback returns true, and an exception from the callback is reported and hides the item. Observers can read every `PublicSync` property of an item that they receive. After changing a value that the callback reads, call [`Item.RefreshVisibility()`](../explanation/runtime/server.md#bounded-map-views).
 

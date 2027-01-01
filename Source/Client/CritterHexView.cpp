@@ -48,8 +48,7 @@ void CritterHexView::OnDestroySelf()
             std::erase(master->_mountedCritters, GetId());
 
             if (master->_model && _model && _model->IsMounted()) {
-                _model->SetAnimationEventCallback({});
-                _model->SetAnimInitCallback({});
+                ReleaseModelCallbacks();
                 master->_model->UnmountModel(_model);
             }
         }
@@ -73,8 +72,7 @@ void CritterHexView::OnDestroySelf()
 
 #if FO_ENABLE_3D
     if (_model) {
-        _model->SetAnimationEventCallback({});
-        _model->SetAnimInitCallback({});
+        ReleaseModelCallbacks();
     }
 
     _modelSpr.reset();
@@ -491,11 +489,15 @@ void CritterHexView::RefreshModel()
 
     DetachMountedRiders();
 
+    // The outgoing model may still be finishing its pose, so it stops reporting to this critter first
+    if (_model) {
+        ReleaseModelCallbacks();
+    }
+
     // A mounted model belongs to the master's model and leaves it explicitly
     if (_model && _model->IsMounted()) {
         auto mount_owner {_model->GetParent()};
         FO_VERIFY_AND_THROW(mount_owner, "Mounted critter model has no owner model", GetId());
-        _model->SetAnimInitCallback({});
         mount_owner->UnmountModel(_model);
     }
 
@@ -517,12 +519,7 @@ void CritterHexView::RefreshModel()
         _model = mount_master->_model->MountModel(model_name, _mountSeat);
         _spr = _engine->ResMngr.GetCritterDummyFrames();
 
-        _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
-            _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
-        });
-        _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
-            _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
-        });
+        BindModelCallbacks();
     }
     else if (ext == ResourceExtensions::Fo3d) {
         _modelSpr = _engine->ResMngr.LoadSprite(model_name, AtlasType::MapSprites).dyn_cast<ModelSprite>();
@@ -535,21 +532,10 @@ void CritterHexView::RefreshModel()
             _model = _modelSpr->GetModel();
             FO_VERIFY_AND_THROW(_model, "Model sprite is missing its model instance");
 
-            _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
-                _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
-            });
-            _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
-                _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
-            });
+            BindModelCallbacks();
 
             _model->SetLookDir(GetDir());
             _model->SetMoveDir(GetDir(), false);
-
-            if (_map->IsMapperMode()) {
-                _model->PlayAnim(_engine->Settings->Animation.PreviewStateAnim, _engine->Settings->Animation.PreviewActionAnim, GetModelLayersData(), 0.0f, ModelAnimFlags::None);
-                _model->PrewarmParticles();
-                _model->StartMeshGeneration();
-            }
         }
         else {
             break_into_debugger();
@@ -564,6 +550,26 @@ void CritterHexView::RefreshModel()
     if (_curAnim.has_value()) {
         NextAnim();
     }
+}
+
+void CritterHexView::BindModelCallbacks()
+{
+    _model->SetAnimationEventCallback([this](hstring event_name, hstring bone_name) FO_DEFERRED { //
+        _engine->OnCritterAnimationEvent.Fire(this, event_name, bone_name);
+    });
+    _model->SetAnimInitCallback([this](CritterAnimationContext context, int32_t moving_speed, CritterStateAnim& state_anim, CritterActionAnim& action_anim, CritterAnimationFlags& flags, float32_t& normalized_position, float32_t& speed) FO_DEFERRED { //
+        _engine->OnCritterAnimationPlaybackInit.Fire(this, state_anim, action_anim, nullptr, context, moving_speed, flags, normalized_position, speed);
+    });
+    _model->SetDrivenAngleCallback([this](hstring bone_name, timespan elapsed, float32_t body_turn, float32_t& angle) FO_DEFERRED { //
+        _engine->OnCritterAnimationDrivenBone.Fire(this, bone_name, elapsed, body_turn, angle);
+    });
+}
+
+void CritterHexView::ReleaseModelCallbacks()
+{
+    _model->SetAnimationEventCallback({});
+    _model->SetAnimInitCallback({});
+    _model->SetDrivenAngleCallback({});
 }
 
 void CritterHexView::MountCritter(ptr<CritterHexView> rider, hstring seat_bone)
@@ -621,8 +627,7 @@ void CritterHexView::ReleaseMountedModel()
 {
     // The owner's model is about to go away together with this mounted model
     if (_model && _model->IsMounted()) {
-        _model->SetAnimationEventCallback({});
-        _model->SetAnimInitCallback({});
+        ReleaseModelCallbacks();
         _model = nullptr;
     }
 }
@@ -878,7 +883,7 @@ void CritterHexView::ProcessMoving()
     // would be instead of appearing there
     if (_movingCatchUpLeft > timespan::zero) {
         nanotime frame_time {_engine->GameTime.GetFrameTime()};
-        float32_t extra_rate {std::max(_engine->Settings->Client.MoveCatchUpRate, 1.0f) - 1.0f};
+        float32_t extra_rate {std::max(_engine->Settings->ClientMovement.CatchUpRate, 1.0f) - 1.0f};
         timespan frame_extra {std::chrono::nanoseconds {iround<int64_t>(numeric_cast<float64_t>((frame_time - _movingCatchUpTime).nanoseconds()) * extra_rate)}};
         timespan extra {std::min(_movingCatchUpLeft, frame_extra)};
         _movingCatchUpTime = frame_time;
@@ -896,7 +901,7 @@ void CritterHexView::ProcessMoving()
     bool moved {cur_hex != prev_hex};
     auto hex_offset {GetHexOffset()};
 
-    if (moved && _engine->Settings->Network.MoveSyncTrace) {
+    if (moved && _engine->Settings->Movement.SyncTrace) {
         _engine->TraceMoveSync("step", strex("cr={} own={} hex={},{} elapsed_ms={}", GetId(), GetIsChosen() ? 1 : 0, cur_hex.x, cur_hex.y, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>())).strv());
     }
 
@@ -940,7 +945,7 @@ void CritterHexView::ProcessMoving()
         _movingHeld = !_movingHeld;
         RefreshView();
 
-        if (_engine->Settings->Network.MoveSyncTrace) {
+        if (_engine->Settings->Movement.SyncTrace) {
             _engine->TraceMoveSync("hold", strex("cr={} own={} on={} elapsed_ms={}", GetId(), GetIsChosen() ? 1 : 0, _movingHeld ? 1 : 0, iround<int32_t>(moving->GetElapsedTime().to_ms<float64_t>())).strv());
         }
     }
@@ -955,7 +960,7 @@ void CritterHexView::ProcessMoving()
         StopMoving();
         RefreshView();
 
-        if (_engine->Settings->Network.MoveSyncTrace) {
+        if (_engine->Settings->Movement.SyncTrace) {
             mpos stop_hex {GetHex()};
             ipos16 stop_offset {GetHexOffset()};
 
@@ -1058,12 +1063,11 @@ void CritterHexView::RefreshOffs()
     _sprOffset = ipos32(hex_offset) + _offsExt.round<int32_t>() + _offsAnim + GetVisualOffset();
 }
 
-auto CritterHexView::GetNameTextPos(ipos32& pos) const -> bool
+auto CritterHexView::GetTopScreenPos(ipos32& pos) const -> bool
 {
     if (IsMapSpriteValid()) {
         irect32 rect {GetViewRect()};
         pos = _map->MapToScreenPos({rect.x + rect.width / 2, rect.y});
-        pos.y += _engine->Settings->CritterView.NameOffset + GetNameOffset();
         return true;
     }
 

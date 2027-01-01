@@ -201,10 +201,9 @@ TEST_CASE("StaticTriggersFollowCritterFootprintAndMergeIdenticalNeighbors")
 TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
 {
     bool entering {GENERATE(false, true)};
-    string action {GENERATE(as<string> {}, "keep", "remove", "replace", "remove by own script")};
+    string action {GENERATE(as<string> {}, "keep", "remove", "replace", "remove own")};
     CAPTURE(entering, action);
 
-    array<ScriptFuncDesc, 2> scripts {};
     auto settings {ServerMapOperationsTests::MakeSettings()};
     auto server {safe_alloc::make_refcounted<ServerEngine>(&settings, ServerMapOperationsTests::MakeResources())};
     auto shutdown {scope_exit([&server]() noexcept {
@@ -253,7 +252,6 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
     array<ident_t, 2> triggers {ident_t {201}, ident_t {202}};
     array<int32_t, 2> outside_refs {};
     vector<ident_t> invoked {};
-    vector<ident_t> scripted {};
     bool other_held {};
     uintptr_t subscription_id {reinterpret_cast<uintptr_t>(&invoked)};
     Entity::EventCallbackData walk {};
@@ -278,6 +276,9 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
                 server->MapMngr.UnloadRuntimeStaticItems(map, runtime_ids);
                 runtime_ids = load_triggers();
             }
+            else if (action == "remove own") {
+                map->RemoveStaticItem(id);
+            }
         }
 
         return Entity::EventResult::ContinueChain;
@@ -288,34 +289,16 @@ TEST_CASE("StaticTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][t
     for (size_t i {0}; i < triggers.size(); i++) {
         auto static_item {map->GetStaticItem(triggers[i])};
         REQUIRE(static_item);
-
-        if (action == "remove by own script") {
-            scripts[i].Name = server->Hashes.to_hashed_string("ServerMapOperationsTest::TriggerScript");
-            scripts[i].Call = [&, id = triggers[i]](FuncCallData&) {
-                scripted.emplace_back(id);
-
-                if (scripted.size() == 1) {
-                    map->RemoveStaticItem(id);
-                }
-            };
-            static_item->TriggerScriptFunc = ScriptFunc<void, ptr<Critter>, ptr<StaticItem>, bool, mdir> {&scripts[i]};
-        }
-
         outside_refs[i] = static_item->GetRefCount();
     }
 
     map->VerifyTrigger(cr, from, to, mdir {GeometryHelper::GetHexDir(from, to)});
-    CHECK(invoked.size() == (action == "keep" ? 2 : 1));
-    CHECK(scripted.size() == (action == "remove by own script" ? 2 : 0));
+    CHECK(other_held);
 
-    // The own script removes the first trigger before any event, so the only event has no other trigger ahead
-    if (action != "remove by own script") {
-        CHECK(other_held);
-    }
-
-    for (ident_t id : invoked) {
-        CHECK(map->GetStaticItem(id));
-    }
+    // A trigger that removes itself leaves the rest of the step in force, the other one is still on the map
+    REQUIRE(invoked.size() == (action == "keep" || action == "remove own" ? 2 : 1));
+    CHECK(map->GetStaticItem(invoked.back()));
+    CHECK(static_cast<bool>(map->GetStaticItem(invoked.front())) == (action != "remove own"));
 }
 
 TEST_CASE("ItemTriggersRecheckMembershipWithinEachWalkPhase", "[server][map][triggers]")
@@ -2039,7 +2022,6 @@ TEST_CASE("ServerMapGeometryMoves")
 
     // An observer that sees the origin counts how many times the item appears to it
     auto observer {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {24, 24}, mdir {0})};
-    observer->SetLookDistance(10);
     int32_t appeared_count {0};
     Entity::EventCallbackData appeared {};
     appeared.SubscriptionPtr = reinterpret_cast<uintptr_t>(&appeared_count);
@@ -2103,7 +2085,6 @@ TEST_CASE("ServerMapGeometryMoves")
     SECTION("NestedVisibilityRefreshPublishesOneAppearancePerObserver")
     {
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
-        other->SetLookDistance(10);
 
         int32_t refreshes {};
         int32_t other_appearances {};
@@ -2148,7 +2129,6 @@ TEST_CASE("ServerMapGeometryMoves")
     {
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
         auto held_other {other.hold_ref()};
-        other->SetLookDistance(10);
         auto item {add_item(geometry_pid, mdir {0})};
         REQUIRE(other->CheckVisibleItem(item->GetId()));
 
@@ -2177,7 +2157,6 @@ TEST_CASE("ServerMapGeometryMoves")
         CAPTURE(action);
         auto other {server->CrMngr.CreateCritterOnMap(server->Hashes.to_hashed_string("TestCritter"), nullptr, map, mpos {23, 24}, mdir {0})};
         auto held_other {other.hold_ref()};
-        other->SetLookDistance(10);
         auto other_location {server->MapMngr.CreateLocation(location_pid, vector<hstring> {server->Hashes.to_hashed_string("TestMap")})};
         ptr<Map> other_map {other_location->GetMaps().front()};
         auto item {add_item(geometry_pid, mdir(0))};

@@ -30,7 +30,7 @@ class TextFormatDocumentationTests(unittest.TestCase):
         self.assertEqual(self.model, second)
         self.assertEqual(self.model["schema_version"], docs_text_format.SCHEMA_VERSION)
         self.assertEqual(
-            self.model["setting_defaults"]["Baking.BakeLanguages"], ["engl"]
+            self.model["setting_defaults"]["Common.Languages"], ["engl"]
         )
         self.assertEqual(self.model["setting_defaults"]["Client.Language"], "engl")
         self.assertEqual(

@@ -812,33 +812,6 @@ TEST_CASE("CritterManagerCppApi")
 
     auto fn {[&server](string_view name) { return server->Hashes.to_hashed_string(name); }};
 
-    SECTION("GetNonPlayerCritters")
-    {
-        auto cr1 {server->CreateCritter(fn("TestCritter"), false)};
-        auto cr2 {server->CreateCritter(fn("TestCritter"), false)};
-
-        auto npcs {server->CrMngr.GetNonPlayerCritters()};
-        CHECK(npcs.size() >= 2);
-
-        bool found1 {false};
-        bool found2 {false};
-
-        for (auto& npc : npcs) {
-            if (npc == cr1.get()) {
-                found1 = true;
-            }
-            if (npc == cr2.get()) {
-                found2 = true;
-            }
-        }
-
-        CHECK(found1);
-        CHECK(found2);
-
-        server->CrMngr.DestroyCritter(cr1);
-        server->CrMngr.DestroyCritter(cr2);
-    }
-
     SECTION("DestroyInventory")
     {
         auto cr {server->CreateCritter(fn("TestCritter"), false)};
@@ -1141,6 +1114,65 @@ TEST_CASE("PlayerRegistrationNativeApi")
         server->CrMngr.DestroyCritter(npc);
     }
 
+    SECTION("PlayerLinkReachesPropertyReactions")
+    {
+        auto test_connection {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
+        auto player {EntityLifecycleTests::CreateLoggedPlayer(server, test_connection, "LinkReactions")};
+        auto npc {server->CreateCritter(fn("TestCritter"), false)};
+
+        // The reactions outlive the section, so they share the log they write to
+        auto log {safe_alloc::make_shared<vector<string>>()};
+
+        npc->GetPropertyIsPlayerOffline()->AddPostSetter([log](nptr<Entity> entity, ptr<const Property>) mutable {
+            auto cr {entity.dyn_cast<Critter>()};
+            FO_VERIFY_AND_THROW(cr, "Offline flag belongs to an unexpected entity");
+            log->emplace_back(cr->GetIsPlayerOffline() ? "offline" : "online");
+        });
+
+        player->GetPropertyControlledCritterId()->AddPostSetter([log](nptr<Entity> entity, ptr<const Property>) mutable {
+            auto owner {entity.dyn_cast<Player>()};
+            FO_VERIFY_AND_THROW(owner, "Controlled critter id belongs to an unexpected entity");
+            log->emplace_back(strex("controlled {}", owner->GetControlledCritterId()).str());
+        });
+
+        auto take_log {[log]() mutable -> vector<string> { return std::exchange(*log, {}); }};
+
+        // A project derives its connection history from these two properties, so every link change reaches it in this order
+        auto cr {server->CreateCritter(fn("TestCritter"), true)};
+        string attached {strex("controlled {}", cr->GetId()).str()};
+        string detached {strex("controlled {}", ident_t {}).str()};
+        CHECK(take_log() == vector<string> {"offline"});
+
+        server->SwitchPlayerCritter(player, cr);
+        CHECK(take_log() == vector<string> {"online", attached});
+
+        server->SwitchPlayerCritter(player, nullptr);
+        CHECK(take_log() == vector<string> {detached, "offline"});
+
+        // A forced switch finishes the old link before it starts the new one
+        auto other_cr {server->CreateCritter(fn("TestCritter"), true)};
+        string other_attached {strex("controlled {}", other_cr->GetId()).str()};
+        server->SwitchPlayerCritter(player, cr);
+        CHECK(take_log() == vector<string> {"offline", "online", attached});
+
+        server->SwitchPlayerCritter(player, other_cr);
+        CHECK(take_log() == vector<string> {detached, "offline", "online", other_attached});
+
+        server->SwitchPlayerCritter(player, nullptr);
+        CHECK(take_log() == vector<string> {detached, "offline"});
+
+        other_cr->UnmarkIsForPlayer();
+        CHECK(take_log() == vector<string> {"online"});
+
+        cr->UnmarkIsForPlayer();
+        CHECK(take_log() == vector<string> {"online"});
+
+        server->CrMngr.DestroyCritter(other_cr);
+        server->CrMngr.DestroyCritter(cr);
+        server->CrMngr.DestroyCritter(npc);
+        CHECK(take_log().empty());
+    }
+
     SECTION("StopMoveFailedReconciliationSendsAuthoritativePosition")
     {
         auto test_connection {safe_alloc::make_shared<TestNetworkConnection>(server->Settings)};
@@ -1354,6 +1386,7 @@ TEST_CASE("PlayerPreLoginRunsBeforeEveryRegistrationRoute", "[player][admission]
 
     if (route == 1) {
         auto stored {PropertiesSerializer::SaveToDocument(candidate->GetProperties(), nullptr, server->Hashes, *server)};
+        stored.Emplace(PropertiesSerializer::NAME_DOCUMENT_KEY, string(candidate->GetName()));
         server->DbStorage.Insert(server->Hashes.to_hashed_string("Players"), existing_id, stored);
     }
 
@@ -1674,7 +1707,6 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
     auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
     auto cr {server->CreateCritter(hash("TestCritter"), for_player)};
-    cr->SetLookDistance(10);
     auto item {server->CrMngr.AddItemToCritter(cr, server->ItemMngr.CreateItem(hash("TestItem"), nullptr), true)};
     ident_t cr_id {cr->GetId()};
     ident_t item_id {item->GetId()};
@@ -1792,7 +1824,6 @@ TEST_CASE("CritterRestoresOnItsStoredMap", "[player][persistence]")
         CHECK(expected_map->GetCritter(cr_id) == restored);
 
         if (observer) {
-            CHECK(restored->GetLookDistance() == 10);
             visibility_owner = restored;
             Entity::EventCallbackData appeared {};
             appeared.SubscriptionPtr = reinterpret_cast<uintptr_t>(&order);
@@ -1954,7 +1985,6 @@ TEST_CASE("LoadedCritterVisibilityStopsAfterItemCallbackDestroysIt", "[player][p
     auto map {loc->GetMapByIndex(0)};
     REQUIRE(map);
     auto cr {server->CreateCritter(hash("TestCritter"), false)};
-    cr->SetLookDistance(10);
     // Without the stored position the critter is restored at the default hex, so the items stay next to it
     mpos base_hex {FO_PERSISTENT_CRITTER_POSITION != 0 ? mpos {20, 20} : mpos {}};
     server->MapMngr.TransferToMap(cr, map, base_hex, mdir {}, std::nullopt);
@@ -2253,7 +2283,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 
     {
         auto settings {EntityLifecycleTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
         auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());
@@ -2281,7 +2311,7 @@ TEST_CASE("CritterExplicitPersistenceReleaseSurvivesHolderRestart", "[persistenc
 
     {
         auto settings {EntityLifecycleTests::MakeSettings()};
-        BakerTests::OverrideSetting(settings.Server.DbStorage, storage_option);
+        BakerTests::OverrideSetting(settings.DataBase.Storage, storage_option);
         auto server {EntityLifecycleTests::MakeServerEngine(settings)};
         auto shutdown {scope_exit([&server]() noexcept { safe_call([&server] { server->Shutdown(); }); })};
         REQUIRE(EntityLifecycleTests::WaitForStart(server).empty());

@@ -7,6 +7,7 @@ import os
 import sys
 import warnings
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -260,6 +261,25 @@ def test_embedded_pack_is_validated_before_it_is_embedded(tmp_path: Path, monkey
 
     with zipfile.ZipFile(io.BytesIO(data[4:])) as archive:
         assert [info.filename for info in archive.infolist()] == ["nested/b.txt", "z.txt"]
+
+
+def test_embedded_pack_does_not_take_the_level_of_the_outer_bundles(tmp_path: Path) -> None:
+    # The pack goes into a field of a fixed size, so a fast level of the bundles must not make it larger
+    source = tmp_path / "Pack" / "payload.txt"
+    source.parent.mkdir()
+    source.write_text("".join(f"line {index % 97} of {index}\n" for index in range(4000)), encoding="utf-8")
+    packs: set[bytes] = set()
+
+    for level in (0, 1, 9):
+        packager = _package.Packager.__new__(_package.Packager)
+        packager.bundle_compress_level = level
+        packs.add(packager.make_embedded_pack([str(source)], str(source.parent)))
+
+    assert len(packs) == 1
+
+    with zipfile.ZipFile(io.BytesIO(packs.pop()[4:])) as archive:
+        assert archive.read("payload.txt") == source.read_bytes()
+        assert archive.getinfo("payload.txt").compress_size < len(zlib.compress(source.read_bytes(), 1))
 
 
 def test_embedded_pack_ignores_input_mtime(tmp_path: Path) -> None:
