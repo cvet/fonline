@@ -425,6 +425,11 @@ callers remove the views those fields own first. Mapper resize preserves
 overlapping coordinates, discards removed fields, and may invalidate field
 addresses. Unload releases the tables and every block.
 
+`MapView::GetShootBlockRevision()` changes each time `ShootBlocked` of any field
+changes. Native code that derives something from these flags, such as the
+obstacles around a hex, compares the revision with the one it has used and walks
+the fields again only when they differ.
+
 Each field carries its own `Light`, the strongest colour of the light sources
 applied to it. A map sprite keeps pointers to the light of its hex and two
 neighbours so later changes reach it directly. `MapView::SetupSpriteLight()`

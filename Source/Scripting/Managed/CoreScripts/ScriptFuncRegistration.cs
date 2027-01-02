@@ -1,6 +1,7 @@
 namespace FOnline;
 
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
 
@@ -89,18 +90,29 @@ public static class ScriptFuncRegistration
         return FuncTypes[parameterTypes.Length].MakeGenericType(typeArguments);
     }
 
-    public static void RegisterAttributedScriptFuncs(Type attributeType, string attributeName)
+    // Answers with the registered functions under their registry names: a caller that keeps them can run one through
+    // ScriptFunc.InvokeEntry without a lookup by name
+    public static List<(string Name, Delegate Func)> RegisterAttributedScriptFuncs(Type attributeType,
+                                                                                   string attributeName)
     {
         Assembly assembly = typeof(ScriptFuncRegistration).Assembly;
+        List<(string Name, Delegate Func)> registered = new List<(string Name, Delegate Func)>();
 
         foreach (Type type in ScriptTypes.GetAll(assembly)) {
             foreach (MethodInfo method in type.GetMethods(BindingFlags.Static | BindingFlags.Public |
                                                           BindingFlags.NonPublic | BindingFlags.DeclaredOnly)) {
                 if (Attribute.GetCustomAttribute(method, attributeType) != null) {
-                    RegisterFunc(type, method, attributeName);
+                    string fullName = type.Name + "::" + method.Name;
+                    Delegate? func = RegisterFunc(fullName, method, attributeName);
+
+                    if (func != null) {
+                        registered.Add((fullName, func));
+                    }
                 }
             }
         }
+
+        return registered;
     }
 
     // A by-ref parameter is an out-argument the caller reads back, spelled `T&` by the engine. The registry admits one
@@ -109,7 +121,7 @@ public static class ScriptFuncRegistration
 
     public delegate int RefStringFunc(Critter cr, Critter npc, ref string value);
 
-    private static void RegisterFunc(Type type, MethodInfo method, string attributeName)
+    private static Delegate? RegisterFunc(string fullName, MethodInfo method, string attributeName)
     {
         ParameterInfo[] parameters = method.GetParameters();
         string[] paramTypeNames = new string[parameters.Length];
@@ -139,15 +151,14 @@ public static class ScriptFuncRegistration
                                                                : MakeFuncType(delegateParamTypes, method.ReturnType);
 
         if (delegateType == null) {
-            Game.Log(
-                $"Managed script func '{type.Name}::{method.Name}' has an unsupported by-ref signature; skipping registration");
-            return;
+            Game.Log($"Managed script func '{fullName}' has an unsupported by-ref signature; skipping registration");
+            return null;
         }
 
         Delegate handler = Delegate.CreateDelegate(delegateType, method);
-        string fullName = type.Name + "::" + method.Name;
 
         Native.RegisterGlobalScriptFunc(fullName, attributeName, paramTypeNames, returnTypeName, handler);
+        return handler;
     }
 
     private static Type? ResolveByRefDelegateType(MethodInfo method, Type[] delegateParamTypes)

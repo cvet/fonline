@@ -49,6 +49,7 @@ internal static class Native
         LastContinuationName = ScriptEntryNames.Describe(continuation);
         continuation();
     }
+    public static object? InvokeCallback(Delegate handler, object?[] args) => handler.DynamicInvoke(args);
     public static short HdirToMdir(sbyte value) => throw new NotSupportedException();
     public static sbyte MdirHex(short value) => throw new NotSupportedException();
     public static short MdirRotateHex(short value, int steps) => throw new NotSupportedException();

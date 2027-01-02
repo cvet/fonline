@@ -19,6 +19,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - The managed cover analyzer keeps the cover of a collection through `Where`, `First`, `OrderBy`, `ToList` and similar operators, through `Find` and `FindAll` of `List<T>`, and through collection literals. It no longer reports an entity that is set to `null` beside the `await` that lost its cover.
 
 - `atomic_refcount_nptr<T>` is a counted pointer that threads share: any thread can take a reference of its own from it, and the last one frees the object. `ServerEntity` and `Critter` use it for the links to the holder and to the player.
+- `ScriptFunc.InvokeEntry(func, args)` runs a C# function that the caller already holds as a script entry of its own, without a lookup by name. `ScriptFuncRegistration.RegisterAttributedScriptFuncs()` returns the functions it has registered, so a project can keep them for such calls. See [initialization and attributes](../how-to/scripting/managed-csharp.md#initialization-and-attributes).
+- `MapView::GetShootBlockRevision()` tells native client code that `ShootBlocked` of some field of the map has changed.
 
 ### Changed
 

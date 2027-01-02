@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -69,6 +70,9 @@ internal static class BootstrapScenarios
                               "OwnershipProbe::NativeEntry:CallableFromNative",
                               "OwnershipProbe::Registered:BootstrapHandler",
                           }) ||
+                     OwnershipProbe.RegisteredFuncs.Count != 1 ||
+                     OwnershipProbe.RegisteredFuncs[0].Name != "OwnershipProbe::Registered" ||
+                     OwnershipProbe.RegisteredFuncs[0].Func.Method.Name != nameof(OwnershipProbe.Registered) ||
                      // Reflection does not order types across an assembly, and the naming probes declare
                      // remote calls of their own, so the registered set is compared sorted
                      !Native.RegisteredRemoteCalls.OrderBy(name => name, StringComparer.Ordinal)
@@ -112,6 +116,7 @@ internal sealed class BootstrapHandlerAttribute : Attribute
 internal static class OwnershipProbe
 {
     internal static int Initialized;
+    internal static List<(string Name, Delegate Func)> RegisteredFuncs = new List<(string Name, Delegate Func)>();
 
     [ModuleInit]
     public static void Initialize()
@@ -120,7 +125,7 @@ internal static class OwnershipProbe
     }
 
     [ScriptFuncRegistrar]
-    public static void Register() =>
+    public static void Register() => RegisteredFuncs =
         ScriptFuncRegistration.RegisterAttributedScriptFuncs(typeof(BootstrapHandlerAttribute), "BootstrapHandler");
 
     [BootstrapHandler]

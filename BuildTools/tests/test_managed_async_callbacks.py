@@ -72,6 +72,7 @@ internal static class Program
             Console.WriteLine("IDENTITY stable=" + stable + " distinct=" + distinct + " covariant=" + covariant);
             return stable && distinct && covariant ? 0 : 26;
         }
+        if (kind == "held-entry") return HeldEntry();
         if (kind == "generic-result")
         {
             object? result = Native.InvokeCallback((Func<Task<int>>)(() => Task.FromResult(42)), Array.Empty<object>());
@@ -528,6 +529,32 @@ internal static class Program
         return rejected && Game.TimerCount == 0 ? 0 : 37;
     }
 
+    private static bool AnswerHeld(int left, string? right) => left == 7 && right == null;
+    private static async Task<int> AnswerHeldAsync(int value) { await Task.Yield(); return value + 1; }
+    private static void FailHeld() => throw new ArgumentException("held-entry-probe");
+
+    private static string HeldFailure(Delegate func)
+    {
+        try { ScriptFunc.InvokeEntry(func); return "none"; }
+        catch (Exception ex) { return ex.GetType().Name + ":" + ex.Message; }
+    }
+
+    private static int HeldEntry()
+    {
+        object? answer = ScriptFunc.InvokeEntry((Func<int, string?, bool>)AnswerHeld, 7, null);
+        object? awaited = ScriptFunc.InvokeEntry((Func<int, Task<int>>)AnswerHeldAsync, 41);
+        string thrown = HeldFailure((Action)FailHeld);
+        string faulted = HeldFailure((Func<Task>)(() => Task.FromException(new ArgumentException("held-task-probe"))));
+        int immediate = ScriptExceptions.GlobalCount;
+        object? continued = ScriptFunc.InvokeEntry((Func<Task>)RunTask);
+        bool deferred = stage == 1;
+        Resume.SetResult(true);
+        bool observed = PumpUntil(() => ScriptExceptions.GlobalCount == immediate + 1);
+        Console.WriteLine("HELD_ENTRY answer=" + answer + " awaited=" + awaited + " thrown=" + thrown + " faulted=" + faulted);
+        Console.WriteLine("HELD_TASK continued=" + (continued ?? "null") + " deferred=" + deferred + " observed=" + observed + " stage=" + stage + " context=" + (SynchronizationContext.Current == null ? "null" : "present"));
+        return 0;
+    }
+
     private sealed class CallbackOwner
     {
         public Task<int> Run() => Task.FromResult(42);
@@ -702,6 +729,13 @@ def test_generic_task_delegate_preserves_callback_result(callback_probe):
     result = run_probe(callback_probe, "callback", "generic-result")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "GENERIC_RESULT 42" in result.stdout
+
+
+def test_held_function_runs_as_an_entry_and_keeps_its_result_and_failure(callback_probe):
+    result = run_probe(callback_probe, "callback", "held-entry")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "HELD_ENTRY answer=True awaited=42 thrown=ArgumentException:held-entry-probe faulted=ArgumentException:held-task-probe" in result.stdout
+    assert "HELD_TASK continued=null deferred=True observed=True stage=2 context=null" in result.stdout
 
 
 def test_callback_identity_preserves_target_and_covariant_bindings(callback_probe):

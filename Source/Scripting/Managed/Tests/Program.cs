@@ -284,6 +284,13 @@ internal static class Program
                  Check(ScriptEntryNames.Describe(ExampleGame.DispatchProbe.MakeLambda()) == "DispatchProbe::MakeLambda",
                        "A lambda is not named after the script method that wrote it");
              }),
+            ("a held function is run as an entry named after that function",
+             () =>
+             {
+                 ScriptFunc.InvokeEntry((Action)ExampleGame.DispatchProbe.NoArgs);
+                 Check(Native.LastContinuationName == "DispatchProbe::NoArgs",
+                       "An entry is not named after the function it runs: " + Native.LastContinuationName);
+             }),
             ("an async remote call is named after its own method",
              () =>
              {

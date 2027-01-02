@@ -166,6 +166,54 @@ static auto ClientMapPathRefuseGag(ptr<ItemView> item) -> bool
     return false;
 }
 
+TEST_CASE("ClientMapShootBlockRevisionFollowsOnlyShootBlocks")
+{
+    GlobalSettings settings {false};
+    settings.SetupDefaultSettings();
+    settings.ApplyAutoSettings({});
+    BakerTests::ApplySelfContainedClientSettings(settings);
+    BakerTests::OverrideSetting(settings.Common.Packaged, false);
+    BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
+    auto client {safe_alloc::make_refcounted<ClientEngine>(&settings, MakeClientMapPathResources(), &GetApp()->MainWindow)};
+    auto shutdown {scope_exit([&client]() noexcept { safe_call([&client] { client->Shutdown(); }); })};
+    auto map {safe_alloc::make_refcounted<MapView>(client, ident_t {1008}, client->GetProtoMap(client->Hashes.to_hashed_string("PathMap")), isize32 {320, 200})};
+    auto destroy_map {scope_exit([&map]() noexcept { safe_call([&map] { map->DestroySelf(); }); })};
+    map->EnableMapperMode();
+    mpos hex {20, 20};
+    uint64_t revision {map->GetShootBlockRevision()};
+
+    auto add_item {[&client, &map](string_view proto, mpos item_hex) { return map->AddMapperItem(client->Hashes.to_hashed_string(proto), item_hex, nullptr); }};
+    auto is_changed {[&map, &revision]() {
+        uint64_t last_revision {revision};
+        revision = map->GetShootBlockRevision();
+        return revision != last_revision;
+    }};
+
+    // An item that blocks only the movement is not a shoot block
+    add_item("PathGag", hex);
+    add_item("PathDecoration", hex);
+    CHECK(map->GetField(hex).MoveBlocked);
+    CHECK_FALSE(is_changed());
+
+    auto wall {add_item("PathWall", hex)};
+    CHECK(map->GetField(hex).ShootBlocked);
+    CHECK(is_changed());
+
+    // The field stays blocked, so neither a recount nor a second wall is a change
+    map->RecacheHexFlags(hex);
+    auto second_wall {add_item("PathWall", hex)};
+    CHECK_FALSE(is_changed());
+    map->DestroyItem(second_wall);
+    CHECK_FALSE(is_changed());
+
+    map->MoveItem(wall, mpos {22, 20});
+    CHECK_FALSE(map->GetField(hex).ShootBlocked);
+    CHECK(is_changed());
+
+    map->DestroyItem(wall);
+    CHECK(is_changed());
+}
+
 TEST_CASE("ClientGagPathSkipsItemRemovedOrMovedByCallback")
 {
     bool move_item {GENERATE(false, true)};

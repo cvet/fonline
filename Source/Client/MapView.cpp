@@ -2522,6 +2522,7 @@ void MapView::RecacheHexFlags(mpos hex)
 void MapView::RecacheHexFlags(mpos hex, ptr<Field> field)
 {
     bool had_roof {field->HasRoof};
+    bool had_shoot_block {field->ShootBlocked};
     field->HasWall = false;
     field->HasTransparentWall = false;
     field->HasScenery = false;
@@ -2577,6 +2578,10 @@ void MapView::RecacheHexFlags(mpos hex, ptr<Field> field)
     }
 
     field->MovableWithGag = field->MovableWithGag && field->MoveBlocked;
+
+    if (had_shoot_block != field->ShootBlocked) {
+        _shootBlockRevision++;
+    }
 
     if (had_roof != field->HasRoof) {
         _roofNumsDirty = true;

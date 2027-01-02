@@ -7,7 +7,7 @@ permalink: /Docs/ru/how-to/scripting/managed-csharp.html
 ---
 
 # Скрипты Managed C#
-<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"24178deddd2009582e17d809bc375f88f95550c1639109972a8089db3ad5be8b"} -->
+<!-- docs-translation: {"document_id":"managed-csharp-scripting","locale":"ru","source_path":"Docs/en/how-to/scripting/managed-csharp.md","source_sha256":"da021de63af262bbac1ecd1beb9267add970755d476c0468dcc352328a072162"} -->
 > Принадлежащее движку руководство Managed C#; игровые модули и политика принадлежат подключающему проекту.
 
 ## Статус контракта
@@ -155,6 +155,8 @@ dispatcher, например handlers `[Event]`. См.
 ## Инициализация и attributes
 
 До module initialization `Initializator.InitializeEarly` отвергает объявленные `async void`, регистрирует Engine attributed functions и remote calls, затем запускает проектные методы `[ScriptFuncRegistrar]`. Registrars статические, без аргументов и возвращают `void`; их проектные attributes должны разрешаться через bake-time reflection.
+
+`ScriptFuncRegistration.RegisterAttributedScriptFuncs(attributeType, attributeName)` возвращает зарегистрированные функции с их именами вида `Type::Method`. Проект, который сам запускает такие функции, например названные в свойствах предметов, может сохранить делегаты и вызывать `ScriptFunc.InvokeEntry(func, args)`. Такому вызову не нужен поиск по имени. Функция выполняется как отдельный вход в скрипт, так же как при вызове из Engine: на сервере блокировки, которые она берёт или отпускает, не меняют покрытие вызывающего кода. Завершения `Task<T>` вызов дожидается и возвращает его значение. `Task` после первого незавершённого `await` продолжается сам. Исключение функции доходит до вызывающего кода без изменений.
 
 `Initializator.Initialize` запускает static constructors, затем статические методы `[ModuleInit(priority)]` без аргументов по возрастанию priority. Они возвращают `void` или `Task`; задачи ожидаются в private synchronous continuation context. Null task является ошибкой.
 

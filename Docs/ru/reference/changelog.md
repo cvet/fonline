@@ -7,7 +7,7 @@ permalink: /Docs/ru/reference/changelog.html
 ---
 
 # История изменений движка
-<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"979ae6e3dbc328aa4653f7278306feed79257a231022aff4d06eb07aafcfe821"} -->
+<!-- docs-translation: {"document_id":"engine-changelog","locale":"ru","source_path":"Docs/en/reference/changelog.md","source_sha256":"73472b13ab62dea3e42f470c97cadd1afb332933509bcc531f548ddb3aa3bd4a"} -->
 Здесь ведутся значимые для разработчиков изменения FOnline и заметки о миграции на русском и английском. Текущую версию разработки задаёт [VERSION](https://github.com/cvet/fonline/blob/master/VERSION). [Правила версий и выпусков](../how-to/release/versioning.md) определяют CalVer, даты выпусков, неизменяемые теги и границы совместимости.
 
 ## Unreleased
@@ -19,6 +19,8 @@ permalink: /Docs/ru/reference/changelog.html
 - Анализатор покрытия в C# сохраняет покрытие коллекции через `Where`, `First`, `OrderBy`, `ToList` и похожие операторы, через `Find` и `FindAll` у `List<T>` и через литералы коллекций. Он больше не сообщает о сущности, которой присвоили `null` рядом с `await`, потерявшим её покрытие.
 
 - `atomic_refcount_nptr<T>` — указатель со счётчиком, общий для нескольких потоков: любой поток берёт из него собственную ссылку, а последняя освобождает объект. В `ServerEntity` и `Critter` так хранятся связи с держателем и с игроком.
+- `ScriptFunc.InvokeEntry(func, args)` запускает функцию C#, которую вызывающий код уже держит, как отдельный вход в скрипт и без поиска по имени. `ScriptFuncRegistration.RegisterAttributedScriptFuncs()` возвращает зарегистрированные функции, поэтому проект может сохранить их для таких вызовов. См. [инициализацию и attributes](../how-to/scripting/managed-csharp.md#инициализация-и-attributes).
+- `MapView::GetShootBlockRevision()` сообщает нативному коду клиента, что у какого-то поля карты изменился `ShootBlocked`.
 
 ### Изменено
 

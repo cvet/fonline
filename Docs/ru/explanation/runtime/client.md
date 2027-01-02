@@ -5,7 +5,7 @@ locale: ru
 document_id: client-runtime
 permalink: /Docs/ru/explanation/runtime/client.html
 ---
-<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"489c99072dcd187e59eab525118c121ecd8c65fe9bd5f9b9bda0bfe52c20df72"} -->
+<!-- docs-translation: {"document_id":"client-runtime","locale":"ru","source_path":"Docs/en/explanation/runtime/client.md","source_sha256":"54aa9b1b6999b975a2ed3f505e877bc5140b85d137b49b7d276ef0a517dfd88c"} -->
 # Клиентская среда выполнения
 
 > Документация движка. Эта страница описывает переиспользуемое поведение клиентского runtime в `Source/Client/`; политика игрового интерфейса, игровые правила и конкретный контент принадлежат встраиваемому проекту.
@@ -350,6 +350,11 @@ Particle resources идут через отдельный backend-neutral factor
 поля, вызывающий код удаляет заранее. Resize Mapper сохраняет пересечение
 координат, удаляет вышедшие за границы поля и может менять их адреса. Unload
 освобождает таблицы и все блоки.
+
+`MapView::GetShootBlockRevision()` меняется каждый раз, когда меняется
+`ShootBlocked` любого поля. Нативный код, который выводит что-то из этих флагов,
+например преграды вокруг гекса, сравнивает это число с уже использованным и
+обходит поля заново, только если они различаются.
 
 Каждое поле хранит собственный `Light` — самый сильный цвет применённых к нему
 источников света. Спрайт карты хранит указатели на свет своего гекса и двух

@@ -154,6 +154,8 @@ Use fixed messages and dynamic context in Engine verification helpers. Localize 
 
 Before module initialization, `Initializator.InitializeEarly` rejects declared `async void`, registers Engine attributed functions and remote calls, then runs project `[ScriptFuncRegistrar]` methods. Registrars are static, parameterless and return `void`; their project attributes must resolve through bake-time reflection.
 
+`ScriptFuncRegistration.RegisterAttributedScriptFuncs(attributeType, attributeName)` returns the functions it has registered with their `Type::Method` names. A project that runs such functions itself, for example those named by item properties, can keep the delegates and call `ScriptFunc.InvokeEntry(func, args)`. The call needs no lookup by name. It runs the function as a script entry of its own, as the Engine does: on a server the locks that the function takes or releases do not change the cover of the caller. A `Task<T>` is waited for and its value returned. A `Task` goes on by itself after its first incomplete `await`. The exception of the function reaches the caller unchanged.
+
 `Initializator.Initialize` runs static constructors, then static parameterless `[ModuleInit(priority)]` methods in ascending priority. They return `void` or `Task`; tasks are awaited in a private synchronous continuation context. A null task is an error.
 
 Managed marker attributes mirror the Engine dispatch roles rather than ordinary direct calls:

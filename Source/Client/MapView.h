@@ -122,6 +122,8 @@ public:
     [[nodiscard]] auto IsStaticDataLoading() const noexcept -> bool { return _staticDataReader.has_value(); }
     [[nodiscard]] auto GetScreenSize() const noexcept -> isize32 { return _screenSize; }
     [[nodiscard]] auto GetField(mpos hex) noexcept -> const Field& { return _hexField->GetCellForReading(hex); }
+    // Grows whenever ShootBlocked of any field changes, so a value derived from these flags knows when to recount
+    [[nodiscard]] auto GetShootBlockRevision() const noexcept -> uint64_t { return _shootBlockRevision; }
     [[nodiscard]] auto IsHexToDraw(mpos hex) const noexcept -> bool { return _hexField->GetCellForReading(hex).IsView; }
     [[nodiscard]] auto IsManualScrolling() const noexcept -> bool { return GetManualScroll() != ScrollDirection::None; }
     [[nodiscard]] auto GetVisibleLayers() const noexcept -> MapLayers { return _visibleLayers; }
@@ -363,6 +365,7 @@ private:
     unordered_set<refcount_ptr<ItemHexView>> _deferredRefreshItems {};
 
     optional<ChunkedTwoDimensionalGrid<Field, mpos, msize, GameSettings::CLIENT_MAP_CHUNK_SIDE>> _hexField {};
+    uint64_t _shootBlockRevision {};
 
     bool _rebuildMap {};
     MapSpriteList _mapSprites {};

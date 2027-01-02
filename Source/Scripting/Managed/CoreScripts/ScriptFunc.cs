@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading.Tasks;
 
 // Calls a script function by name: a managed static method admitted by [CallableByName] (or [AdminRemoteCall] for
@@ -56,6 +57,19 @@ public static class ScriptFunc
         if (InvokeTarget(method, invokeArgs) is Task task) {
             await task;
         }
+    }
+
+    // Runs a function the caller already holds as a script entry of its own, the way the engine dispatches a registered
+    // one: on a server the cover it takes or releases stays inside it. A Task<T> is waited for and answers with its
+    // value; a Task continues by itself after its first incomplete await and answers null
+    public static object? InvokeEntry(Delegate func, params object?[]? args)
+    {
+        ArgumentNullException.ThrowIfNull(func);
+
+        EntryCall call = new EntryCall(func, args ?? Array.Empty<object?>());
+        Native.RunScriptContinuation(call.Run);
+        call.Failure?.Throw();
+        return call.Result;
     }
 
     // Admin commands have their own allowlist and do not become internal name-dispatch targets merely because the
@@ -423,5 +437,37 @@ public static class ScriptFunc
     {
         object? converted = CoerceInvokeArg(typeof(TResult), value);
         return converted == null ? default! : (TResult)converted;
+    }
+
+    private sealed class EntryCall : INamedScriptEntry
+    {
+        private readonly Delegate Func;
+        private readonly object?[] Args;
+
+        public EntryCall(Delegate func, object?[] args)
+        {
+            Func = func;
+            Args = args;
+        }
+
+        public MethodInfo Entry => Func.Method;
+
+        public object? Result { get; private set; }
+
+        public ExceptionDispatchInfo? Failure { get; private set; }
+
+        // The failure waits for the entry to end, so it crosses no native frame and the caller gets the original
+        public void Run()
+        {
+            try {
+                Result = Native.InvokeCallback(Func, Args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException != null) {
+                Failure = ExceptionDispatchInfo.Capture(ex.InnerException);
+            }
+            catch (Exception ex) {
+                Failure = ExceptionDispatchInfo.Capture(ex);
+            }
+        }
     }
 }
