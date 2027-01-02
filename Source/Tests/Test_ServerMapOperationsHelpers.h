@@ -5214,7 +5214,7 @@ namespace MapOpsTest
     REQUIRE(startup_error.empty()); \
     REQUIRE(server->Lock(timespan {std::chrono::seconds {10}})); \
     auto unlock {scope_exit([&server]() noexcept { safe_call([&server] { server->Unlock(); }); })}; \
-    auto get_func \
+    [[maybe_unused]] auto get_func \
     { \
         [&server](string_view name) { return server->Hashes.to_hashed_string(name); } \
     }

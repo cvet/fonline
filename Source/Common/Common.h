@@ -113,11 +113,13 @@ public:
             _args[i] = argv[i];
         }
     }
-    explicit CommandLineArgs(const_span<CommandLineArg> args) :
-        _args(args.begin(), args.end())
+    explicit CommandLineArgs(const_span<CommandLineArg> args)
     {
-        for (CommandLineArg arg : _args) {
+        _args.reserve(args.size());
+
+        for (CommandLineArg arg : args) {
             FO_VERIFY_AND_THROW(arg, "Command line argument string is null");
+            _args.emplace_back(arg);
         }
     }
 

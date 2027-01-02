@@ -12,6 +12,8 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 
 ## Unreleased
 
+## Current - 2027-01-02
+
 ### Added
 
 - The `entity-lifetime` audit proves at build time that native server code uses an entity only under a lock that covers it and only while the entity is not destroyed, and that an entity whose destruction has begun gets nothing new. In every class of the server it also judges data with `FO_TSA_GUARDED_BY`, static variables, and callbacks that keep a bare `this`. It follows every path through the server and the native code of the project. The audit runs in the `validate` workflow and with `validate.sh entity-lifetime`. It has no baseline file: comments and marks in the code say what it has to accept. The rules and the marks (`FO_LTA_RUNS_SCRIPTS`, `FO_LTA_PROVIDES_COVER`, `FO_DEFERRED` and others) are in [Entity Lifetime and Cover](../contributing/coding-contracts/entity-lifetime.md), the commands in [native source audits](../how-to/project/native-source-audits.md#entity-lifetime-audit).
@@ -110,8 +112,11 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - The garbage collector of AngelScript no longer reads objects that scripts of other threads are changing.
 - A native script library may give back its last reference to an entity inside a reaction, a method or an event of that entity. The engine used to go on with freed memory.
 - A list of entities that an engine function returns to a native script library keeps them in memory until the library has its own references. They could be freed before the library read the list.
+- The tests of player movement orders hold on a busy machine. Their server no longer cuts long frames out of game time, so its clock stays level with the real time that the orders are stamped with.
 
 ### Migration
+
+For `2027.1.2-dev` to `2027.1.3-dev` on all platforms, rebuild all roles:
 
 - A project with native server code adds `native_source_audit.py entity-lifetime` to its checks and deletes `FO_VALIDATE_ENTITY` and `FO_VALIDATE_ENTITY_ACCESS_VALUE`. Call `ValidateEntityAccess(entity)` for the entity arguments of script exports instead, and mark a method that used `NOT_DESTROYING` with `FO_LTA_BEFORE_DESTRUCTION`. Then run the audit once with `--mode apply` and place the other marks by hand.
 - A callback listed under Changed that creates, moves, links or destroys an entity or waits for entity locks must do it from an event or a time event instead. Run the gameplay tests: the exception names the reason.
@@ -124,7 +129,7 @@ Developer-visible FOnline changes and migration notes are maintained here in Eng
 - Replace `FO_REQUIRES_COVER` with `FO_LTA_REQUIRES_COVER` and `FO_PROVIDES_COVER` with `FO_LTA_PROVIDES_COVER` in the native sources of the project. The old names no longer exist, so a source that still uses them does not compile.
 - The managed analysis of server scripts reports more calls with `FOSYNC002` and `FOSYNC009`. Lock the entity before the call, or declare `[RequiresCover]` on the helper that receives it. Only `FO_LTA_REQUIRES_COVER` parameters that the engine already checked at run time are reported, so no working call changes its behavior.
 
-## Current - 2027-01-01
+## 2027.1.2-dev - 2027-01-01
 
 ### Added
 

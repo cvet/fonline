@@ -906,6 +906,14 @@ namespace NativeDataCaller
         }
     }
 
+    // Passes a converted argument on after its entities have got their owners
+    template<typename T, typename OwnersT>
+    auto HoldCallArg(T&& arg, OwnersT& owners) -> T
+    {
+        owners = HoldCollectionEntities(arg);
+        return std::forward<T>(arg);
+    }
+
     // The entities of a collection live as long as the call: a script that it runs may take them out of its own collection
     template<typename T, bool AllowDestroyedEntityArgs, typename U, typename OwnersT>
     FO_LTA_RUNS_SCRIPTS auto ConvertCallArg(ptr<void> data, const DataAccessor& accessor, U& temp, OwnersT& owners) -> T
@@ -915,9 +923,7 @@ namespace NativeDataCaller
             return ConvertArg<T, U, AllowDestroyedEntityArgs>(data, accessor, temp);
         }
         else {
-            T arg {ConvertArg<T, U, AllowDestroyedEntityArgs>(data, accessor, temp)};
-            owners = HoldCollectionEntities(arg);
-            return arg;
+            return HoldCallArg<T>(ConvertArg<T, U, AllowDestroyedEntityArgs>(data, accessor, temp), owners);
         }
     }
 

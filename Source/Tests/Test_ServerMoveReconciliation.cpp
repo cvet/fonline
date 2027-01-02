@@ -470,6 +470,8 @@ namespace
         BakerTests::OverrideSetting(settings.DataBase.Storage, string {"Memory"});
         BakerTests::OverrideSetting(settings.Server.WriteHealthFile, false);
         BakerTests::OverrideSetting(settings.Common.Packaged, false);
+        // The orders are stamped with real time, and the cap on a long frame would leave the clock of the server behind it
+        BakerTests::OverrideSetting(settings.Common.DebugFrameTimeCapMs, 0);
         BakerTests::OverrideSetting(settings.Baking.BakeOutput, string {});
         return settings;
     }

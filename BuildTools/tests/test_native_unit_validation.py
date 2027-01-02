@@ -80,8 +80,10 @@ def test_entity_lifetime_validation_generates_code_and_audits_without_compiling(
     assert "--require-tooling" in commands[0]
     assert commands[0][commands[0].index("--root") + 1] == str(tmp_path)
     assert commands[0][commands[0].index("--engine-root") + 1] == env["FO_ENGINE_ROOT"]
-    # The project defines hooks that the engine calls
-    assert [part for part in commands[0] if part.startswith("--scope")] == [f"--scope={tmp_path / 'engine' / 'Source'}", f"--scope={tmp_path / 'source' / 'Extension.cpp'}"]
+    # The engine calls hooks: the project defines some of them, and code generation writes stubs for the others
+    hook_stubs = tmp_path / "workspace" / "validate-entity-lifetime" / "GeneratedSource" / "GenericCode-Common.gen.cpp"
+    scopes = [tmp_path / "engine" / "Source", hook_stubs, tmp_path / "source" / "Extension.cpp"]
+    assert [part for part in commands[0] if part.startswith("--scope")] == [f"--scope={scope}" for scope in scopes]
 
 
 def test_configure_builds_only_the_named_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -818,7 +818,6 @@ TEST_CASE("WorldChangeBanStopsEveryEntryPointBeforeAnyChange", "[server][lifetim
 
     hstring critter_pid {get_func("TestCritter")};
     hstring item_pid {get_func("TestItem")};
-    hstring loc_pid {get_func("TestLocation")};
     hstring map_pid {get_func("TestMap")};
     auto loc {CreateTestLocation(server, 2)};
     auto loc_holder {loc.hold_ref()};
